@@ -1,0 +1,1705 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>StyleAI — Your Style. Your Identity.</title>
+
+    <meta name="description" content="StyleAI — персональный стилист, каталог одежды и цифровой гардероб.">
+
+    <meta property="og:title" content="StyleAI — Персональный стилист">
+    <meta property="og:description" content="Создавай образы, находи свой стиль и управляй гардеробом.">
+
+    <link rel="stylesheet" href="style.css?v=6">
+
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='15' fill='%23191919'/%3E%3Ctext x='50' y='72' font-size='70' font-family='Georgia' text-anchor='middle' fill='white'%3ES.%3C/text%3E%3C/svg%3E">
+</head>
+
+<body>
+
+<!-- ============================= -->
+<!-- ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ -->
+<!-- ============================= -->
+
+<div class="modal" id="welcomeModal">
+    <div class="modal-content profile-modal">
+
+        <p class="eyebrow">WELCOME TO YOUR WORLD</p>
+
+        <h1>StyleAI.</h1>
+        <p>Твой стиль начинается здесь</p>
+
+        <form id="profileForm">
+
+            <label for="name">Ваше имя</label>
+            <input id="name" placeholder="Введите имя" required>
+
+            <label for="age">Возраст</label>
+            <input type="number" id="age" min="13" max="100" required>
+
+            <label for="city">Ваш город</label>
+            <select id="city" required>
+                <option value="">Выберите город</option>
+                <option>Алматы</option>
+                <option>Астана</option>
+                <option>Шымкент</option>
+                <option>Атырау</option>
+                <option>Актау</option>
+                <option>Актобе</option>
+                <option>Караганда</option>
+                <option>Тараз</option>
+                <option>Костанай</option>
+                <option>Кызылорда</option>
+                <option>Павлодар</option>
+                <option>Семей</option>
+                <option>Уральск</option>
+                <option>Туркестан</option>
+                <option>Кокшетау</option>
+                <option>Талдыкорган</option>
+                <option>Петропавловск</option>
+                <option>Усть-Каменогорск</option>
+                <option value="other">Другой город</option>
+            </select>
+
+            <input id="customCity"
+                   placeholder="Введите название города"
+                   hidden>
+
+            <label for="gender">Коллекция</label>
+            <select id="gender">
+                <option value="women">Женская</option>
+                <option value="men">Мужская</option>
+                <option value="all">Все коллекции</option>
+            </select>
+
+            <label for="style">Любимый стиль</label>
+            <select id="style">
+                <option>Old Money</option>
+                <option>Korean Fashion</option>
+                <option>Streetwear</option>
+                <option>Casual</option>
+                <option>Classic</option>
+                <option>Minimalism</option>
+                <option>Sport</option>
+                <option>Y2K</option>
+                <option>Grunge</option>
+                <option>Elegant</option>
+                <option>Modest Fashion</option>
+                <option>Evening Fashion</option>
+                <option>Business</option>
+                <option>Vintage</option>
+            </select>
+
+            <label for="budget">Предпочитаемый бюджет</label>
+            <select id="budget">
+                <option value="all">Любой бюджет</option>
+                <option value="budget">Бюджетный</option>
+                <option value="standard">Средний</option>
+                <option value="premium">Премиум</option>
+                <option value="luxury">Люкс</option>
+            </select>
+
+            <label>Любимые бренды</label>
+
+            <div class="brand-options" id="profileBrands">
+
+                <label class="check-option">
+                    <input type="checkbox" value="Zara">
+                    Zara
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" value="H&M">
+                    H&M
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" value="Mango">
+                    Mango
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" value="Uniqlo">
+                    Uniqlo
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" value="Adidas">
+                    Adidas
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" value="Nike">
+                    Nike
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" value="New Balance">
+                    New Balance
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" value="Qazaq Republic">
+                    Qazaq Republic
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" value="QOIMA">
+                    QOIMA
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" value="Massimo Dutti">
+                    Massimo Dutti
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" value="Bershka">
+                    Bershka
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" value="Pull&Bear">
+                    Pull&Bear
+                </label>
+
+            </div>
+
+            <input id="customBrand"
+                   placeholder="Другой любимый бренд">
+
+            <!-- ПАЛИТРА ПРОФИЛЯ -->
+
+            <div class="palette-section">
+
+                <h3>Моя цветовая палитра</h3>
+
+                <p>Выбери любимые цвета и оттенки.</p>
+
+                <div class="color-grid"
+                     id="profileColorGrid"></div>
+
+                <div class="custom-color">
+
+                    <input type="color"
+                           id="profileColorPicker"
+                           value="#bda58a">
+
+                    <input id="profileHex"
+                           maxlength="7"
+                           placeholder="#BDA58A">
+
+                    <button type="button"
+                            onclick="addProfileColor()">
+                        Добавить
+                    </button>
+
+                </div>
+
+                <div class="selected-colors"
+                     id="profileSelectedColors"></div>
+
+            </div>
+
+            <!-- ИНДИВИДУАЛЬНЫЕ ПРЕДПОЧТЕНИЯ -->
+
+            <div class="preferences">
+
+                <h3>Особенности гардероба</h3>
+
+                <label class="check-option">
+                    <input type="checkbox" id="modestFashion">
+                    Закрытая одежда
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" id="alwaysHijab">
+                    Всегда добавлять хиджаб
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" id="longSleeves">
+                    Длинные рукава
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" id="looseFit">
+                    Свободный крой
+                </label>
+
+                <label class="check-option">
+                    <input type="checkbox" id="longSkirts">
+                    Длинные юбки и платья
+                </label>
+
+            </div>
+
+            <p class="small-text">
+                Настройки профиля сохраняются в вашем браузере.
+            </p>
+
+            <button type="submit" class="primary-button">
+                Начать путешествие →
+            </button>
+
+        </form>
+    </div>
+</div>
+
+
+<!-- ============================= -->
+<!-- ВЕРХНЯЯ ПАНЕЛЬ -->
+<!-- ============================= -->
+
+<div class="topbar">
+
+    <button onclick="openProfile()">
+        ♧ <span id="currentCity">Алматы</span>
+    </button>
+
+    <div class="announcement">
+        YOUR STYLE. YOUR IDENTITY. — MADE FOR YOU.
+    </div>
+
+    <button onclick="openProfile()">
+        Мой профиль
+    </button>
+
+</div>
+
+
+<!-- ============================= -->
+<!-- НАВИГАЦИЯ -->
+<!-- ============================= -->
+
+<header>
+
+    <a href="#home" class="logo">
+        StyleAI<span>.</span>
+    </a>
+
+    <button class="mobile-menu-button"
+            onclick="toggleMenu()"
+            aria-label="Открыть меню">
+        ☰
+    </button>
+
+    <nav id="mainNav">
+
+        <a href="#home">Главная</a>
+
+        <a href="#catalog"
+           onclick="setGender('women')">
+            Women
+        </a>
+
+        <a href="#catalog"
+           onclick="setGender('men')">
+            Men
+        </a>
+
+        <a href="#catalog"
+           onclick="setGender('all')">
+            Каталог
+        </a>
+
+        <a href="#dailyLook">
+            Образ дня
+        </a>
+
+        <a href="#stylist">
+            AI Stylist
+        </a>
+
+        <a href="#closet">
+            Гардероб
+        </a>
+
+        <a href="#calendar">
+            Календарь
+        </a>
+
+        <a href="#favorites">
+            Избранное ♡
+        </a>
+
+    </nav>
+
+</header>
+
+
+<!-- ============================= -->
+<!-- ГЛАВНОЕ ВИДЕО -->
+<!-- ============================= -->
+
+<section class="hero" id="home">
+
+    <video id="heroVideo"
+           autoplay
+           muted
+           loop
+           playsinline
+           preload="auto"
+           poster="images/hero.jpg">
+
+        <source src="videos/fashion.mp4"
+                type="video/mp4">
+
+    </video>
+
+    <div class="hero-content">
+
+        <p class="hero-label">
+            THE FUTURE OF FASHION
+        </p>
+
+        <h1>
+            Wear your<br>
+            identity.
+        </h1>
+
+        <p>
+            Твой стиль. Твои правила.<br>
+            Твой персональный стилист.
+        </p>
+
+        <div class="hero-buttons">
+
+            <a href="#catalog" class="button">
+                Смотреть коллекцию →
+            </a>
+
+            <a href="#stylist" class="button-outline">
+                Создать образ ✦
+            </a>
+
+        </div>
+
+    </div>
+
+    <div class="hero-bottom">
+        FASHION × TECHNOLOGY × INDIVIDUALITY
+    </div>
+
+</section>
+
+
+<!-- ============================= -->
+<!-- БЕГУЩАЯ СТРОКА -->
+<!-- ============================= -->
+
+<div class="fashion-marquee">
+
+    <div class="marquee-track">
+
+        <span>STYLE IS PERSONAL ✦</span>
+        <span>DISCOVER YOUR IDENTITY ✦</span>
+        <span>FASHION WITHOUT LIMITS ✦</span>
+        <span>STYLEAI ✦</span>
+
+        <span>STYLE IS PERSONAL ✦</span>
+        <span>DISCOVER YOUR IDENTITY ✦</span>
+        <span>FASHION WITHOUT LIMITS ✦</span>
+        <span>STYLEAI ✦</span>
+
+    </div>
+
+</div>
+
+
+<!-- ============================= -->
+<!-- ПРИВЕТСТВИЕ -->
+<!-- ============================= -->
+
+<section class="intro">
+
+    <p class="eyebrow">
+        PERSONAL FASHION EXPERIENCE
+    </p>
+
+    <h2 id="greeting">
+        Добро пожаловать в StyleAI
+    </h2>
+
+    <p>
+        Открой свой стиль, найди любимые вещи
+        и создавай образы на каждый день.
+        Теперь мода становится персональной.
+    </p>
+
+</section>
+
+
+<!-- ============================= -->
+<!-- КОЛЛЕКЦИИ -->
+<!-- ============================= -->
+
+<section class="collections">
+
+    <a href="#catalog"
+       class="collection"
+       onclick="setGender('women')">
+
+        <img src="images/women.jpg"
+             alt="Женская коллекция">
+
+        <div class="collection-text">
+
+            <p>THE WOMEN'S EDIT</p>
+
+            <h2>WOMEN</h2>
+
+            <span>Смотреть коллекцию →</span>
+
+        </div>
+
+    </a>
+
+    <a href="#catalog"
+       class="collection"
+       onclick="setGender('men')">
+
+        <img src="images/men.jpg"
+             alt="Мужская коллекция">
+
+        <div class="collection-text">
+
+            <p>THE MEN'S EDIT</p>
+
+            <h2>MEN</h2>
+
+            <span>Смотреть коллекцию →</span>
+
+        </div>
+
+    </a>
+
+</section>
+
+
+<!-- ============================= -->
+<!-- ПОГОДА И ОБРАЗ ДНЯ -->
+<!-- ============================= -->
+
+<section class="section daily-section"
+         id="dailyLook">
+
+    <p class="eyebrow">
+        DRESS FOR YOUR DAY
+    </p>
+
+    <h2>Образ дня</h2>
+
+    <p>
+        Персональный подбор одежды с учётом
+        погоды в твоём городе.
+    </p>
+
+    <div class="weather-card">
+
+        <div class="weather-information">
+
+            <p id="weatherCity">Алматы</p>
+
+            <div class="weather-main">
+
+                <span id="weatherIcon">☁</span>
+
+                <h2 id="weatherTemperature">
+                    — °C
+                </h2>
+
+            </div>
+
+            <p id="weatherDescription">
+                Погода ещё не загружена
+            </p>
+
+            <p id="weatherFeelsLike"></p>
+
+            <p id="weatherWind"></p>
+
+            <p id="weatherUpdated"></p>
+
+        </div>
+
+        <div class="weather-recommendation">
+
+            <p class="eyebrow">
+                YOUR DAILY RECOMMENDATION
+            </p>
+
+            <h3>Что надеть сегодня?</h3>
+
+            <p id="weatherAdvice">
+                Выбери город в своём профиле,
+                чтобы получить рекомендацию.
+            </p>
+
+            <button onclick="refreshWeather()">
+                Обновить погоду
+            </button>
+
+            <button onclick="generateDailyLook()">
+                ✦ Создать образ дня
+            </button>
+
+        </div>
+
+    </div>
+
+    <div class="product-grid"
+         id="dailyOutfitResult"></div>
+
+    <p id="dailyOutfitTotal"></p>
+
+</section>
+
+
+<!-- ============================= -->
+<!-- КАТАЛОГ -->
+<!-- ============================= -->
+
+<section id="catalog" class="section">
+
+    <p class="eyebrow">
+        DISCOVER THE COLLECTION
+    </p>
+
+    <h2>Коллекция StyleAI</h2>
+
+    <p>
+        Одежда, обувь и аксессуары для твоего стиля.
+    </p>
+
+    <div class="category-tabs">
+
+        <button onclick="setCategory('all')">
+            Всё
+        </button>
+
+        <button onclick="setCategory('top')">
+            Верх
+        </button>
+
+        <button onclick="setCategory('bottom')">
+            Низ
+        </button>
+
+        <button onclick="setCategory('outerwear')">
+            Верхняя одежда
+        </button>
+
+        <button onclick="setCategory('dress')">
+            Платья
+        </button>
+
+        <button onclick="setCategory('shoes')">
+            Обувь
+        </button>
+
+        <button onclick="setCategory('accessory')">
+            Аксессуары
+        </button>
+
+        <button onclick="setCategory('hijab')">
+            Хиджабы
+        </button>
+
+    </div>
+
+    <div class="filters">
+
+        <input id="search"
+               placeholder="Найти одежду..."
+               oninput="renderCatalog()">
+
+        <select id="genderFilter"
+                onchange="renderCatalog()">
+
+            <option value="all">
+                Все коллекции
+            </option>
+
+            <option value="women">
+                Женская
+            </option>
+
+            <option value="men">
+                Мужская
+            </option>
+
+        </select>
+
+        <select id="categoryFilter"
+                onchange="renderCatalog()">
+
+            <option value="all">Все категории</option>
+            <option value="top">Верх</option>
+            <option value="bottom">Низ</option>
+            <option value="outerwear">Верхняя одежда</option>
+            <option value="dress">Платья и абаи</option>
+            <option value="shoes">Обувь</option>
+            <option value="accessory">Аксессуары</option>
+            <option value="hijab">Хиджабы</option>
+
+        </select>
+
+        <select id="priceFilter"
+                onchange="renderCatalog()">
+
+            <option value="all">Любая цена</option>
+            <option value="budget">До 15 000 ₸</option>
+            <option value="standard">15 000–39 999 ₸</option>
+            <option value="premium">40 000–99 999 ₸</option>
+            <option value="luxury">От 100 000 ₸</option>
+
+        </select>
+
+        <select id="brandFilter"
+                onchange="renderCatalog()">
+
+            <option value="all">Все бренды</option>
+
+        </select>
+
+        <select id="styleFilter"
+                onchange="renderCatalog()">
+
+            <option value="all">Все стили</option>
+            <option>Old Money</option>
+            <option>Korean Fashion</option>
+            <option>Classic</option>
+            <option>Casual</option>
+            <option>Streetwear</option>
+            <option>Minimalism</option>
+            <option>Sport</option>
+            <option>Y2K</option>
+            <option>Grunge</option>
+            <option>Elegant</option>
+            <option>Modest Fashion</option>
+            <option>Evening Fashion</option>
+            <option>Business</option>
+            <option>Vintage</option>
+
+        </select>
+
+        <select id="sortFilter"
+                onchange="renderCatalog()">
+
+            <option value="default">По умолчанию</option>
+            <option value="new">Сначала новинки</option>
+            <option value="low">Сначала дешёвые</option>
+            <option value="high">Сначала дорогие</option>
+
+        </select>
+
+    </div>
+
+    <details class="catalog-palette">
+
+        <summary>
+            Фильтр по цветовой палитре
+        </summary>
+
+        <div id="catalogColorGrid"
+             class="color-grid"></div>
+
+        <div class="custom-color">
+
+            <input type="color"
+                   id="catalogColorPicker"
+                   value="#000000">
+
+            <button onclick="addCatalogColor()">
+                Добавить цвет
+            </button>
+
+            <button onclick="clearCatalogColors()">
+                Сбросить
+            </button>
+
+        </div>
+
+        <div id="catalogSelectedColors"
+             class="selected-colors"></div>
+
+    </details>
+
+    <div class="catalog-information">
+
+        <p id="productCount">
+            Загрузка каталога...
+        </p>
+
+        <button onclick="resetFilters()">
+            Сбросить фильтры
+        </button>
+
+    </div>
+
+    <div class="product-grid"
+         id="productGrid"></div>
+
+</section>
+
+
+<!-- ============================= -->
+<!-- БЫСТРЫЙ ПРОСМОТР ТОВАРА -->
+<!-- ============================= -->
+
+<div id="productModal"
+     class="modal product-modal"
+     hidden>
+
+    <div class="modal-content product-modal-content">
+
+        <button class="close-modal"
+                onclick="closeProduct()">
+            ✕
+        </button>
+
+        <div id="productModalBody"></div>
+
+    </div>
+
+</div>
+
+
+<!-- ============================= -->
+<!-- AI STYLIST -->
+<!-- ============================= -->
+
+<section id="stylist"
+         class="section stylist-section">
+
+    <p class="eyebrow">
+        YOUR PERSONAL STYLIST
+    </p>
+
+    <h2>StyleAI Stylist ✦</h2>
+
+    <p>
+        Создай персональный образ
+        на основе своего стиля,
+        цветовой палитры и бюджета.
+    </p>
+
+    <div class="stylist-form">
+
+        <select id="outfitGender">
+            <option value="women">Женский образ</option>
+            <option value="men">Мужской образ</option>
+        </select>
+
+        <select id="outfitStyle">
+
+            <option>Old Money</option>
+            <option>Korean Fashion</option>
+            <option>Streetwear</option>
+            <option>Casual</option>
+            <option>Classic</option>
+            <option>Minimalism</option>
+            <option>Sport</option>
+            <option>Y2K</option>
+            <option>Grunge</option>
+            <option>Elegant</option>
+            <option>Modest Fashion</option>
+            <option>Evening Fashion</option>
+            <option>Business</option>
+            <option>Vintage</option>
+
+        </select>
+
+        <select id="season">
+
+            <option value="auto">
+                По погоде
+            </option>
+
+            <option value="winter">Зима</option>
+            <option value="spring">Весна</option>
+            <option value="summer">Лето</option>
+            <option value="autumn">Осень</option>
+
+        </select>
+
+        <select id="outfitBudget">
+
+            <option value="15000">
+                До 15 000 ₸
+            </option>
+
+            <option value="30000">
+                До 30 000 ₸
+            </option>
+
+            <option value="50000">
+                До 50 000 ₸
+            </option>
+
+            <option value="100000">
+                До 100 000 ₸
+            </option>
+
+            <option value="250000">
+                До 250 000 ₸
+            </option>
+
+            <option value="10000000">
+                Без ограничений
+            </option>
+
+        </select>
+
+        <select id="outfitSource">
+
+            <option value="catalog">
+                Из каталога
+            </option>
+
+            <option value="mixed">
+                Каталог + мой гардероб
+            </option>
+
+            <option value="personal">
+                Только мой гардероб
+            </option>
+
+        </select>
+
+        <select id="outfitBrand">
+
+            <option value="all">
+                Любой бренд
+            </option>
+
+        </select>
+
+        <select id="occasion">
+
+            <option value="daily">На каждый день</option>
+            <option value="university">В университет</option>
+            <option value="work">На работу</option>
+            <option value="date">На свидание</option>
+            <option value="party">На вечеринку</option>
+            <option value="event">На мероприятие</option>
+            <option value="sport">Для спорта</option>
+            <option value="walk">На прогулку</option>
+
+        </select>
+
+    </div>
+
+
+    <!-- ЦВЕТОВАЯ ПАЛИТРА ОБРАЗА -->
+
+    <div class="outfit-palette">
+
+        <h3>Цветовая палитра образа</h3>
+
+        <p>
+            Выбери готовое сочетание
+            или создай собственное.
+        </p>
+
+        <div class="palette-presets">
+
+            <button onclick="setPalettePreset('black')">
+                <span class="preset-colors">
+                    <i style="background:#080808"></i>
+                    <i style="background:#202020"></i>
+                    <i style="background:#404040"></i>
+                </span>
+                Total Black
+            </button>
+
+            <button onclick="setPalettePreset('white')">
+                <span class="preset-colors">
+                    <i style="background:#ffffff"></i>
+                    <i style="background:#f1eee7"></i>
+                    <i style="background:#dedbd5"></i>
+                </span>
+                Total White
+            </button>
+
+            <button onclick="setPalettePreset('oldmoney')">
+                <span class="preset-colors">
+                    <i style="background:#eee4cf"></i>
+                    <i style="background:#b19a7a"></i>
+                    <i style="background:#5c402d"></i>
+                    <i style="background:#26384d"></i>
+                </span>
+                Old Money
+            </button>
+
+            <button onclick="setPalettePreset('earth')">
+                <span class="preset-colors">
+                    <i style="background:#75805c"></i>
+                    <i style="background:#79543a"></i>
+                    <i style="background:#c7b69c"></i>
+                </span>
+                Earth Tones
+            </button>
+
+            <button onclick="setPalettePreset('pastel')">
+                <span class="preset-colors">
+                    <i style="background:#dfb9cd"></i>
+                    <i style="background:#b6d4e8"></i>
+                    <i style="background:#d9c9eb"></i>
+                </span>
+                Pastel
+            </button>
+
+            <button onclick="setPalettePreset('burgundy')">
+                <span class="preset-colors">
+                    <i style="background:#731c36"></i>
+                    <i style="background:#e9dbc5"></i>
+                    <i style="background:#171717"></i>
+                </span>
+                Burgundy
+            </button>
+
+            <button onclick="setPalettePreset('profile')">
+                Мои любимые цвета
+            </button>
+
+            <button onclick="setPalettePreset('all')">
+                Любые цвета
+            </button>
+
+        </div>
+
+        <div class="color-grid"
+             id="outfitColorGrid"></div>
+
+        <div class="custom-color">
+
+            <input type="color"
+                   id="outfitColorPicker"
+                   value="#000000">
+
+            <input id="outfitHex"
+                   placeholder="#000000"
+                   maxlength="7">
+
+            <button onclick="addOutfitColor()">
+                Добавить оттенок
+            </button>
+
+        </div>
+
+        <div id="outfitSelectedColors"
+             class="selected-colors"></div>
+
+        <label class="check-option">
+
+            <input type="checkbox"
+                   id="strictPalette">
+
+            Использовать только выбранные цвета
+
+        </label>
+
+        <label class="check-option">
+
+            <input type="checkbox"
+                   id="includePermanent"
+                   checked>
+
+            Учитывать постоянные вещи гардероба
+
+        </label>
+
+    </div>
+
+    <button class="generate-button"
+            onclick="generateOutfit()">
+
+        ✦ Создать персональный образ
+
+    </button>
+
+    <div class="product-grid"
+         id="outfitResult"></div>
+
+    <h3 id="outfitTotal"></h3>
+
+    <p id="outfitAdvice"></p>
+
+    <div class="outfit-actions">
+
+        <button onclick="generateOutfit()">
+            Другой образ ↻
+        </button>
+
+        <button onclick="saveOutfit()">
+            Сохранить образ ♡
+        </button>
+
+    </div>
+
+    <h3 class="subheading">
+        Сохранённые образы
+    </h3>
+
+    <div id="savedOutfits"></div>
+
+</section>
+
+
+<!-- ============================= -->
+<!-- ЛИЧНЫЙ ГАРДЕРОБ -->
+<!-- ============================= -->
+
+<section id="closet" class="section">
+
+    <p class="eyebrow">
+        MY DIGITAL WARDROBE
+    </p>
+
+    <h2>Мой гардероб</h2>
+
+    <p>
+        Добавляй свою одежду и создавай
+        новые сочетания из вещей,
+        которые уже есть у тебя.
+    </p>
+
+
+    <!-- ПОСТОЯННЫЕ ВЕЩИ -->
+
+    <div class="permanent-section">
+
+        <p class="eyebrow">
+            MY ESSENTIALS
+        </p>
+
+        <h3>Постоянные вещи</h3>
+
+        <p>
+            Отметь вещи, которые должны
+            учитываться при создании образов.
+            Например, хиджаб, любимые украшения,
+            часы или сумка.
+        </p>
+
+        <div id="permanentGrid"
+             class="product-grid">
+
+            <p>Постоянные вещи ещё не выбраны.</p>
+
+        </div>
+
+    </div>
+
+
+    <!-- ЗАГРУЗКА ФОТОГРАФИЙ -->
+
+    <div class="upload-box">
+
+        <span class="upload-icon">＋</span>
+
+        <h3>Добавь свою одежду</h3>
+
+        <p>
+            Загрузи фотографию и укажи
+            название, категорию, цвет,
+            стиль, сезон и бренд.
+        </p>
+
+        <label for="clothesUpload"
+               class="button">
+
+            Выбрать фотографии
+
+        </label>
+
+        <input type="file"
+               id="clothesUpload"
+               accept="image/*"
+               multiple
+               hidden>
+
+        <p id="uploadStatus"></p>
+
+    </div>
+
+    <div class="wardrobe-heading">
+
+        <h3>Все мои вещи</h3>
+
+        <p id="wardrobeCount"></p>
+
+    </div>
+
+    <div class="product-grid"
+         id="closetGrid"></div>
+
+</section>
+
+
+<!-- ============================= -->
+<!-- КАЛЕНДАРЬ -->
+<!-- ============================= -->
+
+<section id="calendar"
+         class="section calendar-section">
+
+    <p class="eyebrow">
+        PLAN YOUR STYLE
+    </p>
+
+    <h2>Календарь образов</h2>
+
+    <p>
+        Планируй, что надеть завтра,
+        на учёбу или важное мероприятие.
+    </p>
+
+    <div class="stylist-form">
+
+        <input type="date"
+               id="calendarDate">
+
+        <select id="calendarOutfit">
+
+            <option value="">
+                Выбери сохранённый образ
+            </option>
+
+        </select>
+
+        <button onclick="addCalendar()">
+            Запланировать образ
+        </button>
+
+    </div>
+
+    <div id="calendarList"></div>
+
+</section>
+
+
+<!-- ============================= -->
+<!-- ИЗБРАННОЕ -->
+<!-- ============================= -->
+
+<section id="favorites" class="section">
+
+    <p class="eyebrow">
+        YOUR FAVORITE PIECES
+    </p>
+
+    <h2>Избранное ♡</h2>
+
+    <p>
+        Все вещи, которые тебе понравились,
+        в одном месте.
+    </p>
+
+    <div class="product-grid"
+         id="favoriteGrid"></div>
+
+</section>
+
+
+<!-- ============================= -->
+<!-- О ПРОЕКТЕ -->
+<!-- ============================= -->
+
+<section class="about-section">
+
+    <div class="about-image">
+
+        <img src="images/details.jpg"
+             alt="StyleAI Fashion">
+
+    </div>
+
+    <div class="about-content">
+
+        <p class="eyebrow">
+            MORE THAN FASHION
+        </p>
+
+        <h2>
+            Style is a way<br>
+            to express yourself.
+        </h2>
+
+        <p>
+            StyleAI объединяет моду
+            и технологии, чтобы сделать
+            выбор одежды проще.
+        </p>
+
+        <p>
+            Создавай персональные образы,
+            сочетай цвета, используй свой
+            гардероб и открывай новые стили.
+        </p>
+
+        <a href="#stylist" class="button">
+            Найти свой стиль →
+        </a>
+
+    </div>
+
+</section>
+
+
+<!-- ============================= -->
+<!-- ЧАСТЫЕ ВОПРОСЫ -->
+<!-- ============================= -->
+
+<section class="section faq" id="faq">
+
+    <p class="eyebrow">
+        WE ARE HERE TO HELP
+    </p>
+
+    <h2>Частые вопросы</h2>
+
+    <details>
+
+        <summary>Что такое StyleAI?</summary>
+
+        <p>
+            StyleAI — персональный сервис
+            для подбора одежды,
+            создания образов и организации
+            личного гардероба.
+        </p>
+
+    </details>
+
+    <details>
+
+        <summary>
+            Как создать персональный образ?
+        </summary>
+
+        <p>
+            Выбери стиль, бюджет, сезон,
+            цветовую палитру и источник одежды
+            в разделе AI Stylist.
+        </p>
+
+    </details>
+
+    <details>
+
+        <summary>
+            Как работает подбор по погоде?
+        </summary>
+
+        <p>
+            Сервис получает данные о погоде
+            выбранного города через Open-Meteo
+            и учитывает температуру
+            при подборе одежды.
+        </p>
+
+    </details>
+
+    <details>
+
+        <summary>
+            Можно ли использовать свою одежду?
+        </summary>
+
+        <p>
+            Да. Загрузи фотографию вещи
+            в личный гардероб и заполни
+            её характеристики.
+        </p>
+
+    </details>
+
+    <details>
+
+        <summary>
+            Можно ли создать закрытый образ?
+        </summary>
+
+        <p>
+            Да. Выбери Modest Fashion
+            или соответствующие предпочтения
+            в своём профиле.
+        </p>
+
+    </details>
+
+    <details>
+
+        <summary>
+            Как купить одежду?
+        </summary>
+
+        <p>
+            Нажми «Найти в Kaspi».
+            Откроется поиск похожей одежды
+            в интернет-магазине.
+        </p>
+
+    </details>
+
+    <details>
+
+        <summary>
+            Цены настоящие?
+        </summary>
+
+        <p>
+            Цены в каталоге демонстрационные.
+            Актуальную стоимость необходимо
+            проверять непосредственно в магазине.
+        </p>
+
+    </details>
+
+    <details>
+
+        <summary>
+            Как работает StyleAI Assistant?
+        </summary>
+
+        <p>
+            Ассистент использует алгоритмы
+            подбора одежды, данные профиля
+            и доступный каталог.
+            В этой версии ответы основаны
+            на встроенных правилах.
+        </p>
+
+    </details>
+
+</section>
+
+
+<!-- ============================= -->
+<!-- AI CHAT -->
+<!-- ============================= -->
+
+<button class="chat-toggle"
+        onclick="toggleChat()"
+        aria-label="Открыть StyleAI Assistant">
+
+    ✦
+
+</button>
+
+<div class="chat-window" id="chatWindow">
+
+    <div class="chat-header">
+
+        <div class="assistant-avatar">✦</div>
+
+        <div class="assistant-title">
+
+            <strong>StyleAI Assistant</strong>
+
+            <small>
+                <span class="online-dot"></span>
+                Персональный стилист
+            </small>
+
+        </div>
+
+        <button onclick="toggleChat()">
+            ✕
+        </button>
+
+    </div>
+
+    <div id="chatMessages"
+         aria-live="polite">
+
+        <div class="bot-message">
+
+            Привет! ♡
+
+            Я твой персональный стилист.
+            Помогу подобрать одежду,
+            сочетать цвета и создать
+            образ на любой случай.
+
+        </div>
+
+    </div>
+
+    <div class="quick-questions"
+         id="quickQuestions">
+
+        <p>Популярные вопросы</p>
+
+        <button onclick="askQuick('Что надеть сегодня?')">
+            Что надеть сегодня?
+        </button>
+
+        <button onclick="askQuick('Подбери образ по погоде')">
+            Образ по погоде
+        </button>
+
+        <button onclick="askQuick('Какие цвета сочетаются?')">
+            Сочетание цветов
+        </button>
+
+        <button onclick="askQuick('Помоги найти мой стиль')">
+            Найти мой стиль
+        </button>
+
+        <button onclick="askQuick('Создай образ из моего гардероба')">
+            Мой гардероб
+        </button>
+
+        <button onclick="askQuick('Подбери образ до 30000 тенге')">
+            Образ до 30 000 ₸
+        </button>
+
+        <button onclick="askQuick('Создай Total Black образ')">
+            Total Black
+        </button>
+
+        <button onclick="askQuick('Подбери закрытый образ')">
+            Modest Fashion
+        </button>
+
+    </div>
+
+    <div id="typingIndicator"
+         class="typing-indicator"
+         hidden>
+
+        StyleAI печатает
+
+        <span></span>
+        <span></span>
+        <span></span>
+
+    </div>
+
+    <div class="chat-input">
+
+        <input id="chatInput"
+               placeholder="Задай свой вопрос..."
+               onkeydown="if(event.key === 'Enter') sendMessage()">
+
+        <button onclick="sendMessage()">
+            ➤
+        </button>
+
+    </div>
+
+</div>
+
+
+<!-- ============================= -->
+<!-- УВЕДОМЛЕНИЕ О КОНФИДЕНЦИАЛЬНОСТИ -->
+<!-- ============================= -->
+
+<div id="cookieBanner"
+     class="cookie-banner"
+     hidden>
+
+    <div class="cookie-text">
+
+        <h3>Ваши настройки конфиденциальности</h3>
+
+        <p>
+            StyleAI использует локальное хранилище
+            браузера для сохранения профиля,
+            гардероба и предпочтений.
+            Вы можете принять или отклонить
+            необязательное хранение данных.
+        </p>
+
+        <button class="text-button"
+                onclick="openPrivacy()">
+
+            Политика конфиденциальности
+
+        </button>
+
+    </div>
+
+    <div class="cookie-actions">
+
+        <button class="secondary-button"
+                onclick="rejectCookies()">
+
+            Отклонить
+
+        </button>
+
+        <button onclick="acceptCookies()">
+
+            Принять
+
+        </button>
+
+    </div>
+
+</div>
+
+
+<!-- ============================= -->
+<!-- ПОЛИТИКА КОНФИДЕНЦИАЛЬНОСТИ -->
+<!-- ============================= -->
+
+<div id="privacyModal"
+     class="modal"
+     hidden>
+
+    <div class="modal-content">
+
+        <button class="close-modal"
+                onclick="closePrivacy()">
+            ✕
+        </button>
+
+        <h2>
+            Политика конфиденциальности
+        </h2>
+
+        <p>
+            StyleAI — демонстрационный
+            персональный сервис подбора одежды.
+        </p>
+
+        <p>
+            Данные профиля, фотографии гардероба,
+            избранное и сохранённые образы
+            хранятся локально в вашем браузере.
+        </p>
+
+        <p>
+            Для получения прогноза погоды
+            название выбранного города
+            и его координаты могут передаваться
+            сервису Open-Meteo.
+        </p>
+
+        <p>
+            При переходе в интернет-магазин
+            действуют правила соответствующего
+            внешнего сервиса.
+        </p>
+
+        <p>
+            Вы можете удалить локальные данные
+            в настройках своего браузера.
+        </p>
+
+        <button onclick="closePrivacy()">
+            Закрыть
+        </button>
+
+    </div>
+
+</div>
+
+
+<!-- ============================= -->
+<!-- УВЕДОМЛЕНИЯ -->
+<!-- ============================= -->
+
+<div id="toast"
+     class="toast"
+     role="status"></div>
+
+
+<!-- ============================= -->
+<!-- ПОДВАЛ САЙТА -->
+<!-- ============================= -->
+
+<footer>
+
+    <div class="footer-grid">
+
+        <div class="footer-brand">
+
+            <h2>StyleAI.</h2>
+
+            <p>Your style. Your identity.</p>
+
+            <p>
+                Fashion × Technology × Individuality
+            </p>
+
+        </div>
+
+        <div class="footer-links">
+
+            <h3>Коллекции</h3>
+
+            <a href="#catalog"
+               onclick="setGender('women')">
+                Women
+            </a>
+
+            <a href="#catalog"
+               onclick="setGender('men')">
+                Men
+            </a>
+
+            <a href="#catalog"
+               onclick="setGender('all')">
+                Все товары
+            </a>
+
+        </div>
+
+        <div class="footer-links">
+
+            <h3>Сервисы</h3>
+
+            <a href="#stylist">AI Stylist</a>
+            <a href="#dailyLook">Образ дня</a>
+            <a href="#closet">Мой гардероб</a>
+            <a href="#calendar">Календарь</a>
+            <a href="#favorites">Избранное</a>
+
+        </div>
+
+        <div class="footer-links">
+
+            <h3>Информация</h3>
+
+            <a href="#faq">
+                Частые вопросы
+            </a>
+
+            <button onclick="openPrivacy()">
+                Конфиденциальность
+            </button>
+
+            <button onclick="resetCookieConsent()">
+                Настройки согласия
+            </button>
+
+            <button onclick="openProfile()">
+                Мой профиль
+            </button>
+
+        </div>
+
+    </div>
+
+    <div class="footer-bottom">
+
+        <p>© 2026 StyleAI. All rights reserved.</p>
+
+        <p>Made in Kazakhstan ♡</p>
+
+    </div>
+
+</footer>
+
+<script src="script.js?v=6"></script>
+
+</body>
+</html>
