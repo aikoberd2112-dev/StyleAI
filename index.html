@@ -1,4 +1,5 @@
 
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -101,6 +102,12 @@
                 <option value="luxury">Люкс</option>
             </select>
 
+            <h3>Мои размеры (необязательно)</h3>
+            <label for="clothingSize">Размер одежды</label>
+            <select id="clothingSize"><option value="">Не указан</option><option>XS</option><option>S</option><option>M</option><option>L</option><option>XL</option><option>XXL</option></select>
+            <label for="shoeSize">Размер обуви (EU)</label>
+            <select id="shoeSize"><option value="">Не указан</option><option>34</option><option>35</option><option>36</option><option>37</option><option>38</option><option>39</option><option>40</option><option>41</option><option>42</option><option>43</option><option>44</option><option>45</option><option>46</option><option>47</option><option>48</option></select>
+            <p class="small-text">Размеры сохраняются в профиле. Наличие размера и соответствие размерной сетке проверяйте в магазине.</p>
             <label>Любимые бренды</label>
 
             <div class="brand-options" id="profileBrands">
@@ -634,7 +641,7 @@
         </select>
 
         <select id="categoryFilter"
-                onchange="renderCatalog()">
+                onchange="$('accessoryFilter').value='all'; renderCatalog()">
 
             <option value="all">Все категории</option>
             <option value="top">Верх</option>
@@ -647,6 +654,10 @@
 
         </select>
 
+        <select id="accessoryFilter" aria-label="Вид аксессуаров" onchange="if(this.value !== 'all') $('categoryFilter').value='accessory'; renderCatalog()">
+            <option value="all">Все виды аксессуаров</option>
+            <option value="bags">Сумки</option><option value="jewelry">Украшения</option><option value="watches">Часы</option><option value="glasses">Очки</option><option value="scarves">Шарфы и платки</option><option value="belts">Ремни</option><option value="headwear">Головные уборы</option><option value="other">Другие аксессуары</option>
+        </select>
         <select id="priceFilter"
                 onchange="renderCatalog()">
 
@@ -1699,7 +1710,7 @@
 
 </footer>
 
-<script src="script.js?v=6"></script>
+<script src="script.js?v=7kt4"></script>
 
 </body>
 </html>
