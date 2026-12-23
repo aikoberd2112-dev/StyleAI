@@ -535,9 +535,13 @@ function accessoryType(p) {
 // СОХРАНЕНИЕ ДАННЫХ
 // ==========================================
 
+const cloudState = {uid:null, sdk:null, auth:null, db:null, ready:false,pending:0,problem:false,message:"",errorKeys:new Set(),listenerError:false};
+function storageKey(key) {
+    return cloudState.uid ? "styleAIAccount:"+cloudState.uid+":"+key : key;
+}
 function loadData(key, fallback) {
     try {
-        return JSON.parse(localStorage.getItem(key)) ?? fallback;
+        return JSON.parse(localStorage.getItem(storageKey(key))) ?? fallback;
     } catch {
         return fallback;
     }
@@ -550,7 +554,9 @@ function loadArray(key) {
 
 function saveData(key, data) {
     try {
-        localStorage.setItem(key, JSON.stringify(data));
+        const old=loadData(key,null);
+        localStorage.setItem(storageKey(key), JSON.stringify(data));
+        cloudSave(key,data,old);
         return true;
     } catch {
         showToast("Не удалось сохранить данные.");
@@ -2831,7 +2837,7 @@ function rejectCookies() {
 
 function resetCookieConsent() {
     try {
-        localStorage.removeItem("styleAICookieConsent");
+        localStorage.removeItem(storageKey("styleAICookieConsent"));
     } catch {}
 
     $("cookieBanner").hidden = false;
@@ -3165,9 +3171,259 @@ function addRecognitionControls(content, item) {
 }
 
 
-initialize();
-initializeAI();
+
 
 // ==========================================
 // КОНЕЦ КОДА STYLEAI 6.0
 // ==========================================
+
+// STYLEAI — аккаунт в существующем профиле, автоматическая синхронизация.
+const cloudKeys = {
+    styleAIProfile: "profile",
+    styleAIFavoritesV2: "favorites",
+    styleAIOutfitsV2: "outfits",
+    styleAICalendarV2: "calendar"
+};
+const cloudText = (v, n = 120) => typeof v === "string" ? v.slice(0,n) : "";
+const cloudProductMap = () => new Map(products.map(p => [String(p.id),p]));
+function cloudProfileValue(p) {
+    if (!p || typeof p !== "object") return null;
+    const arr = (a,n) => Array.isArray(a) ? a.filter(x => typeof x === "string").slice(0,n).map(x => cloudText(x)) : [];
+    const result = {version:6,name:cloudText(p.name,80),age:Number(p.age),city:cloudText(p.city,80),
+        gender:["all","men","women"].includes(p.gender)?p.gender:"all",
+        style:styles.includes(p.style)?p.style:"Casual",
+        budget:["all","budget","standard","premium","luxury"].includes(p.budget)?p.budget:"all",
+        clothingSize:cloudText(p.clothingSize,20),shoeSize:cloudText(p.shoeSize,20),
+        brands:arr(p.brands,40),customBrand:cloudText(p.customBrand),
+        palette:arr(p.palette,20).filter(c=>/^#[0-9a-f]{6}$/i.test(c))};
+    for (const k of ["modestFashion","alwaysHijab","longSleeves","looseFit","longSkirts"]) result[k] = p[k] === true;
+    return validProfile(result) ? result : null;
+}
+function cloudFavoritesValue(value) {
+    const map = cloudProductMap();
+    return [...new Set((Array.isArray(value)?value:[]).map(id=>map.get(String(id))?.id).filter(id=>id!==undefined))];
+}
+function cloudOutfitValue(value) {
+    const map = cloudProductMap(), result = [], seen = new Set();
+    for (const o of Array.isArray(value)?value:[]) {
+        if (!o || !["string","number"].includes(typeof o.id)) continue;
+        const id = String(o.id);
+        const items = o.items || o.productIds || o.products;
+        if (!id || id.length>100 || seen.has(id) || !Array.isArray(items) || !items.length || items.length>30) continue;
+        const matched = items.map(i=>map.get(String(i&&typeof i==="object"?i.id:i)));
+        if (matched.some(p=>!p)) continue;
+        const style=styles.includes(o.style)?o.style:"Casual";
+        seen.add(id);
+        result.push({id,name:style+" — образ",style,items:matched.map(p=>p.id),
+            date:/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(String(o.date))?String(o.date):"",
+            total:matched.reduce((sum,p)=>sum+p.price,0)});
+    }
+    return result;
+}
+function cloudCalendarValue(value, allowed) {
+    return (Array.isArray(value)?value:[]).filter(c=>c && ["string","number"].includes(typeof c.id) && String(c.id).length<=100 &&
+        allowed.has(String(c.outfitId)) && /^\d{4}-\d{2}-\d{2}$/.test(String(c.date)))
+        .map(c=>({id:String(c.id),outfitId:String(c.outfitId),date:String(c.date)}));
+}
+function cloudStoreLocal(key,value) {
+    try { localStorage.setItem(storageKey(key),JSON.stringify(value)); } catch { showToast("Не удалось записать локальную копию."); }
+}
+function cloudStatus(message) {
+    cloudState.message=message;
+    const s=$("styleAICloudStatus");
+    if(s) s.textContent=message;
+    const badge=$("styleAICloudIndicator");
+    if(badge) badge.textContent=cloudState.uid ? (cloudState.pending ? "Профиль · сохраняется…" : cloudState.problem ? "Профиль · проверь синхронизацию" : "Мой профиль") : "Мой профиль";
+}
+function cloudRef(key) {
+    return cloudState.sdk.doc(cloudState.db,"users",cloudState.uid,"styleai",cloudKeys[key]);
+}
+function cloudSave(key, data, old) {
+    if (!cloudState.ready || !cloudKeys[key] || !cloudState.uid) return;
+    let value;
+    if (key==="styleAIProfile") value=cloudProfileValue(data);
+    if (key==="styleAIFavoritesV2") value=cloudFavoritesValue(data);
+    if (key==="styleAIOutfitsV2") value=cloudOutfitValue(data);
+    if (key==="styleAICalendarV2") value=cloudCalendarValue(data,new Set(cloudOutfitValue(loadArray("styleAIOutfitsV2")).map(o=>o.id)));
+    if (value===null || value===undefined) return;
+    const previous = key==="styleAIFavoritesV2"?cloudFavoritesValue(old):null;
+    if (previous && JSON.stringify(previous)===JSON.stringify(value)) return;
+    if (new TextEncoder().encode(JSON.stringify(value)).length>650000) {cloudState.problem=true;cloudStatus("Слишком много данных для синхронизации.");return;}
+    if (cloudState.errorKeys.has(key)) cloudState.errorKeys.delete(key);
+    cloudState.pending++;
+    cloudStatus("Сохранение в Firebase… дождись завершения.");
+    const api=cloudState.sdk, ref=cloudRef(key);
+    let operation;
+    try {
+        if (previous) {
+            const added=value.filter(x=>!previous.includes(x)), removed=previous.filter(x=>!value.includes(x));
+            if(added.length && !removed.length) operation=api.setDoc(ref,{value:api.arrayUnion(...added),updatedAt:api.serverTimestamp()},{merge:true});
+            else if(removed.length && !added.length) operation=api.setDoc(ref,{value:api.arrayRemove(...removed),updatedAt:api.serverTimestamp()},{merge:true});
+        }
+        if(!operation) operation=api.setDoc(ref,{value,updatedAt:api.serverTimestamp()});
+    } catch(e) {operation=Promise.reject(e);}
+    Promise.resolve(operation).catch(e=>{
+        cloudState.errorKeys.add(key); cloudState.problem=true;
+        cloudStatus("Ошибка сохранения в Firebase. Данные остались локально. "+cloudError(e));
+    }).finally(()=>{
+        cloudState.pending--;
+        cloudState.problem=cloudState.errorKeys.size>0 || cloudState.listenerError;
+        if (!cloudState.pending && !cloudState.problem) cloudStatus("Синхронизировано с Firebase.");
+        else if (!cloudState.pending && cloudState.problem) cloudStatus("Не все данные синхронизированы. Проверь интернет и доступ к Firebase.");
+    });
+}
+function cloudApply(key,value,render=false) {
+    if (key==="styleAIProfile") {
+        profile=cloudProfileValue(value);
+        cloudStoreLocal(key,profile);
+        if(render && validProfile(profile)) {updateProfile();renderCatalog();refreshWeather();}
+        if(render && !validProfile(profile)) openProfile();
+    } else if(key==="styleAIFavoritesV2") {
+        favorites=cloudFavoritesValue(value);cloudStoreLocal(key,favorites);
+        if(render){renderCatalog();renderFavorites();renderSavedOutfits();renderCalendar();
+            $("outfitResult").innerHTML=currentOutfit.map(productCard).join("");
+            $("dailyOutfitResult").innerHTML=dailyOutfit.map(productCard).join("");}
+    } else if(key==="styleAIOutfitsV2") {
+        const clean=cloudOutfitValue(value), localIds=new Set(cloudOutfitValue(savedOutfits).map(o=>o.id));
+        const personal=savedOutfits.filter(o=>o && !localIds.has(String(o.id)));
+        const personalIds=new Set(personal.map(o=>String(o.id)));
+        savedOutfits=[...personal,...clean.filter(o=>!personalIds.has(o.id))];cloudStoreLocal(key,savedOutfits);
+        if(render){renderSavedOutfits();renderCalendar();}
+    } else if(key==="styleAICalendarV2") {
+        const localIds=new Set(savedOutfits.filter(o=>o && !cloudOutfitValue([o]).length).map(o=>String(o.id)));
+        const personal=calendar.filter(c=>c&&localIds.has(String(c.outfitId)));
+        // Keep incoming calendar entries even if the outfits listener arrives later.
+        const cloudIds=new Set((Array.isArray(value)?value:[]).filter(c=>c&&!localIds.has(String(c.outfitId))).map(c=>String(c.outfitId)));
+        calendar=[...personal,...cloudCalendarValue(value,cloudIds)];cloudStoreLocal(key,calendar);
+        if(render) renderCalendar();
+    }
+}
+function cloudError(e) {
+    const c=String(e?.code||"");
+    if(c.includes("unauthorized-domain"))return "Добавь адрес GitHub Pages в Authorized domains.";
+    if(c.includes("operation-not-allowed"))return "Этот способ входа ещё не включён в Firebase.";
+    if(c.includes("popup-blocked"))return "Разреши всплывающие окна или используй почту и пароль.";
+    if(c.includes("popup-closed")||c.includes("cancelled-popup"))return "Окно входа закрыто.";
+    if(c.includes("invalid-credential")||c.includes("wrong-password")||c.includes("user-not-found"))return "Неверная почта или пароль.";
+    if(c.includes("email-already-in-use"))return "Почта уже зарегистрирована. Выбери «Войти».";
+    if(c.includes("permission-denied"))return "Проверь правила Firestore.";
+    if(c.includes("network")||c.includes("unavailable"))return "Проверь интернет.";
+    return c ? "Ошибка Firebase ("+c+")." : "Не удалось подключиться к Firebase.";
+}
+function cloudReloadLocal() {
+    profile=loadData("styleAIProfile",null);
+    favorites=loadArray("styleAIFavoritesV2");
+    wardrobe=loadArray("styleAIWardrobe").filter(item=>item&&item.image);
+    savedOutfits=loadArray("styleAIOutfitsV2");
+    calendar=loadArray("styleAICalendarV2");
+    chatHistory=loadArray(CHAT_KEY).filter(x=>x&&typeof x.text==="string").slice(-40);
+    aiMemory=loadArray(MEMORY_KEY).filter(x=>typeof x==="string").slice(-20);
+}
+function cloudTimeout(p,ms=12000) {
+    let timer;
+    return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("Timeout")),ms);})]).finally(()=>clearTimeout(timer));
+}
+async function cloudConnect() {
+    if(cloudState.sdk) return;
+    const base="https://www.gstatic.com/firebasejs/13.5.1/";
+    const [appSDK,authSDK,dbSDK]=await cloudTimeout(Promise.all([import(base+"firebase-app.js"),import(base+"firebase-auth.js"),import(base+"firebase-firestore.js")]));
+    const config={apiKey:"AIzaSyCkpedkKw2MWS8vJSByZ8V50SfInOI_Lxc",authDomain:"styleai-a26ca.firebaseapp.com",projectId:"styleai-a26ca",storageBucket:"styleai-a26ca.firebasestorage.app",messagingSenderId:"585541620861",appId:"1:585541620861:web:7c1a8f534b263444ef0d14"};
+    const app=appSDK.getApps().find(x=>x.name==="StyleAIProfile")||appSDK.initializeApp(config,"StyleAIProfile");
+    const auth=authSDK.getAuth(app);
+    await cloudTimeout(auth.authStateReady());
+    cloudState.auth=auth;cloudState.db=dbSDK.getFirestore(app);cloudState.sdk={...authSDK,...dbSDK};
+}
+function cloudInstallUI() {
+    const form=$("profileForm");
+    if(!form||$("styleAICloudProfile"))return;
+    const section=document.createElement("section");
+    section.id="styleAICloudProfile";
+    section.style.cssText="grid-column:1/-1;display:grid;gap:9px;margin:0 0 16px;padding:14px;border:1px solid #d6c5b3;border-radius:12px;";
+    section.innerHTML=`<strong>Аккаунт StyleAI</strong>
+        <p id="styleAICloudIdentity" style="margin:0;overflow-wrap:anywhere;font-size:.9rem"></p>
+        <div id="styleAICloudGuest" style="display:grid;gap:8px">
+            <p style="margin:0;font-size:.9rem">Вход необязателен. Войди, чтобы профиль, избранное и образы из каталога были доступны на других устройствах. Учебный режим: используй тестовый аккаунт и вымышленные данные анкеты.</p>
+            <button type="button" id="styleAIContinueGoogle" class="secondary-button">Войти через Google</button>
+            <details><summary>Вход или регистрация по почте</summary>
+                <div style="display:grid;gap:8px;margin-top:8px">
+                <label>Электронная почта<input id="styleAICloudEmail" type="email" autocomplete="username" style="display:block;width:100%;box-sizing:border-box"></label>
+                <label>Пароль<input id="styleAICloudPassword" type="password" autocomplete="current-password" style="display:block;width:100%;box-sizing:border-box"></label>
+                <button type="button" id="styleAICloudLogin" class="secondary-button">Войти</button>
+                <button type="button" id="styleAICloudRegister" class="secondary-button">Создать аккаунт</button>
+                </div>
+            </details>
+            <small>Можно просто заполнить анкету без аккаунта. Тогда данные останутся на этом устройстве.</small>
+        </div>
+        <button type="button" id="styleAICloudLogout" class="secondary-button" hidden>Выйти из аккаунта</button>
+        <p id="styleAICloudStatus" role="status" aria-live="polite" style="margin:0;font-size:.85rem;overflow-wrap:anywhere"></p>`;
+    form.prepend(section);
+    const nav=$("mainNav");
+    if(nav){
+        const existing=[...nav.querySelectorAll("a,button")].find(x=>/профиль/i.test(x.textContent));
+        if(existing){existing.id=existing.id||"styleAICloudIndicator"; existing.addEventListener("click",()=>openProfile());}
+        else {const a=document.createElement("a");a.id="styleAICloudIndicator";a.href="#profile";a.textContent="Мой профиль";a.onclick=e=>{e.preventDefault();nav.classList.remove("open");openProfile();};nav.append(a);}
+    }
+    const user=cloudState.auth?.currentUser;
+    $("styleAICloudGuest").style.display=user?"none":"grid";
+    $("styleAICloudLogout").hidden=!user;
+    $("styleAICloudIdentity").textContent=user?"Аккаунт: "+(user.email||"Google"):"Локальный профиль";
+    if(user) $("styleAICloudIdentity").textContent+=" · фотографии личного гардероба и чат остаются на устройстве.";
+    cloudStatus(cloudState.message||"Без входа данные хранятся в браузере.");
+    let busy=false;
+    const buttons=["styleAIContinueGoogle","styleAICloudLogin","styleAICloudRegister","styleAICloudLogout"];
+    async function act(mode) {
+        if(busy)return;
+        if(mode==="logout" && (cloudState.pending||cloudState.problem) && !confirm("Есть несинхронизированные изменения. Выйти сейчас?"))return;
+        if(mode!=="logout" && !confirm("Учебный режим: Firebase сохранит данные аккаунта и анкеты после входа. Старый локальный профиль не будет автоматически переноситься. Продолжить?"))return;
+        const email=$("styleAICloudEmail").value.trim(), pass=$("styleAICloudPassword").value;
+        if(["login","register"].includes(mode)&&(!email||!pass||(mode==="register"&&pass.length<8))){
+            cloudStatus("Введи почту и пароль (для нового аккаунта минимум 8 символов).");return;
+        }
+        busy=true;buttons.forEach(id=>$(id).disabled=true);
+        try{
+            await cloudConnect();
+            const api=cloudState.sdk, auth=cloudState.auth;
+            if(mode==="logout")await api.signOut(auth);
+            else if(mode==="google")await api.signInWithPopup(auth,new api.GoogleAuthProvider());
+            else if(mode==="login")await api.signInWithEmailAndPassword(auth,email,pass);
+            else await api.createUserWithEmailAndPassword(auth,email,pass);
+            $("styleAICloudPassword").value="";
+            location.reload();
+        }catch(e){cloudStatus(cloudError(e));}
+        finally{busy=false;buttons.forEach(id=>$(id).disabled=false);}
+    }
+    $("styleAIContinueGoogle").onclick=()=>act("google");
+    $("styleAICloudLogin").onclick=()=>act("login");
+    $("styleAICloudRegister").onclick=()=>act("register");
+    $("styleAICloudLogout").onclick=()=>act("logout");
+    for(const id of ["styleAICloudEmail","styleAICloudPassword"]) $(id).addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();act("login");}});
+}
+async function cloudStart() {
+    let account=null;
+    try {await cloudConnect();account=cloudState.auth.currentUser;}
+    catch(e){cloudStatus("Firebase недоступен. Можно пользоваться локальным профилем. "+cloudError(e));}
+    if(account){
+        cloudState.uid=account.uid;cloudReloadLocal();
+        try {
+            const keys=Object.keys(cloudKeys);
+            const docs=await cloudTimeout(Promise.all(keys.map(k=>cloudState.sdk.getDocFromServer(cloudRef(k)))));
+            keys.forEach((k,i)=>cloudApply(k,docs[i].exists()?docs[i].data().value:null));
+            cloudState.ready=true;cloudStatus("Синхронизация Firebase подключена.");
+        } catch(e) {
+            cloudState.problem=true;cloudStatus("Облако недоступно. Изменения пока локальные. Для восстановления синхронизации обнови страницу. "+cloudError(e));
+        }
+    }
+    cloudInstallUI();
+    initialize();initializeAI();
+    if(cloudState.ready){
+        for(const key of Object.keys(cloudKeys))cloudState.sdk.onSnapshot(cloudRef(key),{includeMetadataChanges:true},doc=>{
+            if(doc.metadata.fromCache||doc.metadata.hasPendingWrites||cloudState.errorKeys.has(key))return;
+            cloudApply(key,doc.exists()?doc.data().value:null,true);
+        },e=>{cloudState.listenerError=true;cloudState.problem=true;cloudStatus("Синхронизация прервана. "+cloudError(e));});
+    }
+    if(cloudState.sdk)cloudState.sdk.onAuthStateChanged(cloudState.auth,user=>{
+        if((user?.uid||null)!==cloudState.uid)location.reload();
+    });
+    window.addEventListener("beforeunload",e=>{if(cloudState.pending){e.preventDefault();e.returnValue="";}});
+}
+cloudStart();
