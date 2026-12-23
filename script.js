@@ -553,15 +553,21 @@ function loadArray(key) {
 }
 
 function saveData(key, data) {
+    const old=loadData(key,null);
     try {
-        const old=loadData(key,null);
         localStorage.setItem(storageKey(key), JSON.stringify(data));
-        cloudSave(key,data,old);
-        return true;
     } catch {
+        if(cloudState.ready && personalCloud.ready && personalCloud.full &&
+            ["styleAIChatV7","styleAIMemoryV7","styleAICurrentLookV1","styleAIDailyLookV1"].includes(key)){
+            cloudSave(key,data,old);
+            showToast("Память браузера заполнена. Дождись сохранения в Firebase.");
+            return true;
+        }
         showToast("Не удалось сохранить данные.");
         return false;
     }
+    cloudSave(key,data,old);
+    return true;
 }
 
 let profile = loadData("styleAIProfile", null);
@@ -2217,6 +2223,7 @@ function generateOutfit() {
 
     $("outfitAdvice").textContent = advice;
 
+    saveGeneratedLook(CURRENT_LOOK_KEY,currentOutfit,advice);
     showToast(partial ? "Показан частичный комплект" : "Персональный образ создан ✦");
 
     return currentOutfit;
@@ -2258,6 +2265,7 @@ async function generateDailyLook() {
             money(dailyOutfit.reduce((sum,p) => sum + p.price, 0))
         : "";
 
+    saveGeneratedLook(DAILY_LOOK_KEY,dailyOutfit,$("outfitAdvice").textContent);
     return dailyOutfit;
 }
 
@@ -2674,7 +2682,7 @@ async function localReply(message) {
 const GEMINI_ENDPOINT = "https://atyle-pine-524b.aikoberd2112.workers.dev/";
 const CHAT_KEY = "styleAIChatV7";
 const MEMORY_KEY = "styleAIMemoryV7";
-let chatHistory = loadArray(CHAT_KEY).filter(x=>x && typeof x.text==="string").slice(-40);
+let chatHistory = loadArray(CHAT_KEY).filter(x=>x && typeof x.text==="string");
 let aiMemory = loadArray(MEMORY_KEY).filter(x=>typeof x==="string").slice(-20);
 function aiStatus(text) { $("aiStatus").textContent=text; }
 function aiConsent() { return $("aiConsent").checked; }
@@ -2745,7 +2753,7 @@ function appendChatEntry(entry, persist=true) {
         } if(grid.children.length) bubble.append(grid);
     }
     $("chatMessages").scrollTop=$("chatMessages").scrollHeight;
-    if(persist){chatHistory=[...chatHistory,entry].slice(-40);saveData(CHAT_KEY,chatHistory);}
+    if(persist){chatHistory=[...normalizeChatEntries(chatHistory),newChatEntry(entry)];saveData(CHAT_KEY,chatHistory);}
 }
 function clearAIHistory(){if(chatBusy)return;if(!confirm("Удалить историю чата и запомненные предпочтения? Профиль, гардероб и избранное останутся."))return;chatHistory=[];aiMemory=[];saveData(CHAT_KEY,[]);saveData(MEMORY_KEY,[]);$("chatMessages").replaceChildren();addMessage("История и память чата очищены. Чем помочь?","bot");}
 function applyAISettings(settings){
@@ -2779,7 +2787,7 @@ function handleAIResult(result, message){
     }
     if(typeof result.memory==="string"&&result.memory.trim()&&/запомни|есте сақта|есіңде сақта|remember|сохрани.*предпочт/i.test(message)){
         const value=result.memory.trim().slice(0,200);
-        if(!aiMemory.includes(value)){const next=[...aiMemory,value].slice(-20);if(saveData(MEMORY_KEY,next)){aiMemory=next;text+="\nПредпочтение сохранено в этом браузере.";}}
+        if(!aiMemory.includes(value)){const next=[...aiMemory,value].slice(-20);if(saveData(MEMORY_KEY,next)){aiMemory=next;text+="\nПредпочтение сохранено в профиле.";}}
     }
     return {text,ids,role:"bot",mode:"Gemini AI · ответ"};
 }
@@ -2794,7 +2802,7 @@ async function sendMessage(){
             const text=await localReply(message);appendChatEntry({role:"bot",text,mode:"Локальный режим · без нейросети",ids:[]});
         }
     }catch(error){console.error("StyleAI Gemini:",error);aiStatus("Gemini недоступен · "+(error.name==="AbortError"?"тайм-аут":error.message));appendChatEntry({role:"bot",text:"Не удалось получить ответ Gemini. Проверь подключение и настройки Cloudflare. Локальный подбор образов по-прежнему доступен в разделе AI Stylist.",mode:"Ошибка подключения",ids:[]});}
-    finally{$("typingIndicator").hidden=true;chatBusy=false;}
+    finally{$("typingIndicator").hidden=true;chatBusy=false;if(personalCloud.ready&&personalCloud.full)renderRestoredChat();}
 }
 function generateAIOutfit(){
     if(chatBusy)return;
@@ -3239,6 +3247,7 @@ function cloudRef(key) {
     return cloudState.sdk.doc(cloudState.db,"users",cloudState.uid,"styleai",cloudKeys[key]);
 }
 function cloudSave(key, data, old) {
+    personalCloudSave(key,data);
     if (!cloudState.ready || !cloudKeys[key] || !cloudState.uid) return;
     let value;
     if (key==="styleAIProfile") value=cloudProfileValue(data);
@@ -3291,7 +3300,8 @@ function cloudApply(key,value,render=false) {
         if(render){renderSavedOutfits();renderCalendar();}
     } else if(key==="styleAICalendarV2") {
         const localIds=new Set(savedOutfits.filter(o=>o && !cloudOutfitValue([o]).length).map(o=>String(o.id)));
-        const personal=calendar.filter(c=>c&&localIds.has(String(c.outfitId)));
+        const privateCalendarIds=new Set(personalCloud.maps.personalCalendar?.keys()||[]);
+        const personal=calendar.filter(c=>c&&(localIds.has(String(c.outfitId))||privateCalendarIds.has(String(c.id))));
         // Keep incoming calendar entries even if the outfits listener arrives later.
         const cloudIds=new Set((Array.isArray(value)?value:[]).filter(c=>c&&!localIds.has(String(c.outfitId))).map(c=>String(c.outfitId)));
         calendar=[...personal,...cloudCalendarValue(value,cloudIds)];cloudStoreLocal(key,calendar);
@@ -3316,7 +3326,7 @@ function cloudReloadLocal() {
     wardrobe=loadArray("styleAIWardrobe").filter(item=>item&&item.image);
     savedOutfits=loadArray("styleAIOutfitsV2");
     calendar=loadArray("styleAICalendarV2");
-    chatHistory=loadArray(CHAT_KEY).filter(x=>x&&typeof x.text==="string").slice(-40);
+    chatHistory=loadArray(CHAT_KEY).filter(x=>x&&typeof x.text==="string");
     aiMemory=loadArray(MEMORY_KEY).filter(x=>typeof x==="string").slice(-20);
 }
 function cloudTimeout(p,ms=12000) {
@@ -3367,7 +3377,7 @@ function cloudInstallUI() {
     $("styleAICloudGuest").style.display=user?"none":"grid";
     $("styleAICloudLogout").hidden=!user;
     $("styleAICloudIdentity").textContent=user?"Аккаунт: "+(user.email||"Google"):"Локальный профиль";
-    if(user) $("styleAICloudIdentity").textContent+=" · фотографии личного гардероба и чат остаются на устройстве.";
+    if(user) $("styleAICloudIdentity").textContent+=" · настройка синхронизации гардероба, образов и истории чата ниже.";
     cloudStatus(cloudState.message||"Без входа данные хранятся в браузере.");
     let busy=false;
     const buttons=["styleAIContinueGoogle","styleAICloudLogin","styleAICloudRegister","styleAICloudLogout"];
@@ -3413,8 +3423,20 @@ async function cloudStart() {
             cloudState.problem=true;cloudStatus("Облако недоступно. Изменения пока локальные. Для восстановления синхронизации обнови страницу. "+cloudError(e));
         }
     }
+    if(cloudState.ready){
+        let enableHere=loadData(personalSyncFlag,false)===true;
+        personalCloud.full=loadData(fullSyncFlag,false)===true;
+        try{
+            const flag=await cloudTimeout(cloudState.sdk.getDocFromServer(cloudState.sdk.doc(cloudState.db,"users",cloudState.uid,"styleai","wardrobeSync")));
+            const value=flag.exists()?flag.data():{};
+            if(!enableHere&&!wardrobe.length&&!savedOutfits.some(o=>personalOutfitValue(o)))enableHere=value.enabled===true;
+            if(enableHere&&!personalCloud.full&&value.full===true&&!chatHistory.length&&!aiMemory.length&&!loadArray(CURRENT_LOOK_KEY).length&&!loadArray(DAILY_LOOK_KEY).length)personalCloud.full=true;
+        }catch(e){/* Existing device preference remains valid. */}
+        if(enableHere)await personalEnable(false,false);
+    }
     cloudInstallUI();
-    initialize();initializeAI();
+    personalInstallUI();
+    initialize();initializeAI();renderRestoredLooks();
     if(cloudState.ready){
         for(const key of Object.keys(cloudKeys))cloudState.sdk.onSnapshot(cloudRef(key),{includeMetadataChanges:true},doc=>{
             if(doc.metadata.fromCache||doc.metadata.hasPendingWrites||cloudState.errorKeys.has(key))return;
@@ -3426,4 +3448,302 @@ async function cloudStart() {
     });
     window.addEventListener("beforeunload",e=>{if(cloudState.pending){e.preventDefault();e.returnValue="";}});
 }
+// STYLEAI — синхронизация личного гардероба, фотографий и смешанных образов.
+const personalCloud = {full:false,ready:false, busy:false, failure:false, errors:new Set(), maps:{}, stops:[]};
+const personalNames = {styleAIWardrobe:"wardrobe",styleAIOutfitsV2:"personalOutfits",styleAICalendarV2:"personalCalendar",styleAIChatV7:"chat",styleAIMemoryV7:"memory",styleAICurrentLookV1:"currentLook",styleAIDailyLookV1:"dailyLook"};
+const personalSyncFlag="styleAIWardrobeSyncV1";
+const personalId = v => (typeof v==="number"||typeof v==="string") && /^[A-Za-z0-9_.-]{1,100}$/.test(String(v)) && ![".",".."].includes(String(v)) && !/^__.*__$/.test(String(v));
+function personalWardrobeValue(item) {
+    if(!item || !personalId(item.id) || typeof item.image!=="string" || item.image.length>650000 ||
+       !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(item.image))return null;
+    const result={id:item.id,image:item.image,title:cloudText(item.title,160),
+        category:Object.hasOwn(categories,item.category)?item.category:"top",
+        color:Object.hasOwn(colorMap,item.color)?item.color:"Белый",
+        hex:normalizeHex(item.hex)||"#FFFFFF",style:styles.includes(item.style)?item.style:"Casual",
+        gender:item.gender==="men"?"men":"women",season:["all","winter","spring","summer","autumn"].includes(item.season)?item.season:"all",
+        brand:cloudText(item.brand,100)};
+    for(const k of ["modest","longSleeves","looseFit","longSkirt","permanent"])result[k]=item[k]===true;
+    const seasons=v=>Array.isArray(v)?[...new Set(v.filter(s=>["winter","spring","summer","autumn"].includes(s)))]:[];
+    if(Array.isArray(item.aiSeasons))result.aiSeasons=seasons(item.aiSeasons);
+    if(item.aiAnalysis && typeof item.aiAnalysis==="object"){
+        result.aiAnalysis={seasons:seasons(item.aiAnalysis.seasons)};
+        for(const k of ["name","category","color","material","recommendation"])result.aiAnalysis[k]=cloudText(item.aiAnalysis[k],k==="recommendation"?450:160);
+    }
+    return result;
+}
+function personalOutfitValue(o) {
+    if(!o||!personalId(o.id))return null;
+    const raw=o.items||o.productIds||o.products;
+    if(!Array.isArray(raw)||!raw.length||raw.length>30)return null;
+    const map=cloudProductMap();
+    const items=raw.map(v=>{
+        const id=v&&typeof v==="object"?v.id:v;
+        if(typeof id==="string"&&id.startsWith("personal-")&&personalId(id.slice(9)))return id;
+        return map.get(String(id))?.id;
+    });
+    if(items.some(x=>x===undefined)||!items.some(x=>typeof x==="string"&&x.startsWith("personal-")))return null;
+    const style=styles.includes(o.style)?o.style:"Casual";
+    return {id:String(o.id),name:style+" — образ",style,items,
+        total:items.reduce((sum,id)=>sum+(map.get(String(id))?.price||0),0),
+        date:/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(String(o.date))?String(o.date):""};
+}
+function personalCalendarEntry(c) {
+    return c&&personalId(c.id)&&personalId(c.outfitId)&&/^\d{4}-\d{2}-\d{2}$/.test(String(c.date))
+        ?{id:String(c.id),outfitId:String(c.outfitId),date:String(c.date)}:null;
+}
+function personalClean(name, item) {
+    return name==="wardrobe"?personalWardrobeValue(item):name==="personalOutfits"?personalOutfitValue(item):name==="personalCalendar"?personalCalendarEntry(item):name==="chat"?chatCloudValue(item):name==="memory"?memoryCloudValue(item):generatedLookValue(item);
+}
+function personalLocalMap(name,data) {
+    const result=new Map();
+    if(name==="chat")data=normalizeChatEntries(data);
+    if(name==="memory")data=[{id:"last",values:Array.isArray(data)?data:[]}];
+    const outfitIds=new Set(loadArray("styleAIOutfitsV2").map(personalOutfitValue).filter(Boolean).map(o=>o.id));
+    for(const item of Array.isArray(data)?data:[]){
+        const value=personalClean(name,item);
+        if(!value || (name==="personalCalendar"&&!outfitIds.has(value.outfitId)))continue;
+        result.set(String(value.id),value);
+    }
+    return result;
+}
+function personalCollection(name) {
+    return cloudState.sdk.collection(cloudState.db,"users",cloudState.uid,name);
+}
+function personalRef(name,id) {
+    return cloudState.sdk.doc(cloudState.db,"users",cloudState.uid,name,id);
+}
+function personalRemoteMap(name, snapshot) {
+    const result=new Map();
+    snapshot.docs.forEach(doc=>{
+        const value=personalClean(name,doc.data()?.value);
+        if(value&&String(value.id)===doc.id)result.set(doc.id,value);
+    });
+    return result;
+}
+function personalSyncStatus(message) {
+    const p=$("styleAIPersonalSyncStatus");
+    if(p)p.textContent=message;
+    const b=$("styleAIPersonalSyncEnable");
+    if(b){b.disabled=personalCloud.busy||!cloudState.ready;b.hidden=personalCloud.ready&&personalCloud.full&&!personalCloud.errors.size&&!personalCloud.failure;b.textContent=personalCloud.failure||personalCloud.errors.size?"Повторить синхронизацию":"Включить полную синхронизацию";}
+}
+function personalApply(render=true) {
+    if(personalCloud.errors.size||personalCloud.failure)return;
+    if(personalCloud.maps.wardrobe){
+        // Preserve any legacy oversized or unsupported local images rather than silently delete.
+        const localOnly=wardrobe.filter(item=>!personalWardrobeValue(item));
+        wardrobe=[...personalCloud.maps.wardrobe.values(),...localOnly];
+        cloudStoreLocal("styleAIWardrobe",wardrobe);
+    }
+    if(personalCloud.maps.personalOutfits){
+        const localOther=savedOutfits.filter(o=>!personalOutfitValue(o));
+        savedOutfits=[...localOther,...personalCloud.maps.personalOutfits.values()];
+        cloudStoreLocal("styleAIOutfitsV2",savedOutfits);
+    }
+    if(personalCloud.maps.personalCalendar){
+        const known=personalCloud.personalCalendarIds||new Set();
+        const personalOutfitIds=new Set(savedOutfits.map(personalOutfitValue).filter(Boolean).map(o=>o.id));
+        const localOther=calendar.filter(c=>!known.has(String(c.id)) && !personalOutfitIds.has(String(c.outfitId)));
+        calendar=[...localOther,...personalCloud.maps.personalCalendar.values()];
+        personalCloud.personalCalendarIds=new Set(personalCloud.maps.personalCalendar.keys());
+        cloudStoreLocal("styleAICalendarV2",calendar);
+    }
+    if(personalCloud.full){
+        if(personalCloud.maps.chat){const localOnly=normalizeChatEntries(chatHistory).filter(e=>!chatCloudValue(e));chatHistory=[...personalCloud.maps.chat.values(),...localOnly].sort((a,b)=>a.createdAt-b.createdAt||String(a.id).localeCompare(String(b.id)));cloudStoreLocal(CHAT_KEY,chatHistory);}
+        if(personalCloud.maps.memory){aiMemory=personalCloud.maps.memory.get("last")?.values||[];cloudStoreLocal(MEMORY_KEY,aiMemory);}
+        for(const [name,key] of [["currentLook",CURRENT_LOOK_KEY],["dailyLook",DAILY_LOOK_KEY]])if(personalCloud.maps[name])cloudStoreLocal(key,[...personalCloud.maps[name].values()]);
+    }
+    if(render){renderWardrobe();renderSavedOutfits();renderCalendar();renderRestoredLooks();if(personalCloud.full&&!chatBusy)renderRestoredChat();}
+}
+function personalCloudSave(key,data) {
+    const name=personalNames[key];
+    if(!name||!personalCloud.ready||!cloudState.ready||!cloudState.uid||(fullNames.has(name)&&!personalCloud.full))return;
+    const api=cloudState.sdk, previous=personalCloud.maps[name]||new Map(), next=personalLocalMap(name,data);
+    if(name==="wardrobe" && (Array.isArray(data)?data:[]).some(x=>!personalWardrobeValue(x))){
+        personalSyncStatus("Некоторые фото слишком большие или несовместимые и остались в браузере.");
+    }
+    const changes=[];
+    for(const [id,value] of next)if(JSON.stringify(previous.get(id))!==JSON.stringify(value))changes.push({id,value});
+    for(const id of previous.keys())if(!next.has(id))changes.push({id,remove:true});
+    if(!changes.length)return;
+    personalCloud.maps[name]=next;
+    if(name==="personalCalendar")personalCloud.personalCalendarIds=new Set([...previous.keys(),...next.keys()]);
+    cloudState.pending++;
+    cloudStatus("Сохранение данных в Firebase…");
+    personalSyncStatus("Сохраняем изменения…");
+    // Each photo has its own document; other devices' unchanged records are untouched.
+    const writes=changes.map(change=>Promise.resolve().then(()=>change.remove
+        ? api.deleteDoc(personalRef(name,change.id))
+        : api.setDoc(personalRef(name,change.id),{value:change.value,updatedAt:api.serverTimestamp()})));
+    Promise.allSettled(writes).then(results=>{
+        if(results.some(r=>r.status==="rejected")){
+            personalCloud.errors.add(name);cloudState.errorKeys.add("personal:"+name);cloudState.problem=true;
+            personalSyncStatus("Не все изменения сохранены в Firebase. Нажми «Повторить синхронизацию».");
+        }
+    }).finally(()=>{
+        cloudState.pending--;
+        if(!personalCloud.errors.size&&!personalCloud.failure)personalSyncStatus("Личные данные синхронизированы.");
+        if(!cloudState.pending&&!cloudState.problem)cloudStatus("Синхронизировано с Firebase.");
+    });
+}
+async function personalEnable(migrate,render=true) {
+    if(!cloudState.ready||!cloudState.uid||personalCloud.busy)return;
+    personalCloud.busy=true;personalCloud.ready=false;
+    cloudState.pending++;
+    personalCloud.stops.forEach(stop=>stop());personalCloud.stops=[];
+    personalSyncStatus("Подключаем синхронизацию личных данных…");
+    try {
+        const keys=Object.keys(personalNames).filter(k=>personalCloud.full||!fullNames.has(personalNames[k])), names=keys.map(k=>personalNames[k]),api=cloudState.sdk;
+        const cached=keys.map((key,i)=>personalLocalMap(names[i],loadArray(key)));
+        const remote=await cloudTimeout(Promise.all(names.map(name=>api.getDocsFromServer(personalCollection(name)))),20000);
+        const maps={};
+        for(let i=0;i<names.length;i++){
+            const name=names[i], base=personalRemoteMap(name,remote[i]);
+            if(migrate){
+                // A new device imports only items missing from the account. During retry, local edited items win.
+                const retry=personalCloud.errors.has(name);
+                for(const [id,value] of cached[i]){
+                    if(base.has(id)&&!retry){if(!["currentLook","dailyLook"].includes(name)||value.updatedAt<=base.get(id).updatedAt)continue;}
+                    await api.setDoc(personalRef(name,id),{value,updatedAt:api.serverTimestamp()});
+                    base.set(id,value);
+                }
+            }
+            maps[name]=base;
+        }
+        if(migrate) await api.setDoc(api.doc(cloudState.db,"users",cloudState.uid,"styleai","wardrobeSync"),{enabled:true,...(personalCloud.full?{full:true}:{}),updatedAt:api.serverTimestamp()},{merge:true});
+        personalCloud.maps=maps;
+        personalCloud.personalCalendarIds=new Set(cached[2].keys());
+        personalCloud.failure=false;
+        for(const name of names)cloudState.errorKeys.delete("personal:"+name);
+        personalCloud.errors.clear();
+        personalCloud.ready=true;
+        cloudState.problem=cloudState.errorKeys.size>0||cloudState.listenerError;
+        cloudStoreLocal(personalSyncFlag,true);
+        if(personalCloud.full)cloudStoreLocal(fullSyncFlag,true);
+        personalApply(render);
+        for(const name of names){
+            personalCloud.stops.push(api.onSnapshot(personalCollection(name),{includeMetadataChanges:true},snapshot=>{
+                if(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites||personalCloud.errors.size||personalCloud.failure)return;
+                if(name==="personalCalendar")personalCloud.personalCalendarIds=new Set(personalCloud.maps[name]?.keys()||[]);
+                personalCloud.maps[name]=personalRemoteMap(name,snapshot);
+                personalApply(true);
+            },error=>{personalCloud.failure=true;cloudState.errorKeys.add("personal:"+name);cloudState.problem=true;personalSyncStatus("Связь с Firebase прервана. "+cloudError(error));}));
+        }
+        personalSyncStatus("Данные синхронизированы с Firebase.");
+    }catch(e){
+        personalCloud.failure=true;cloudState.errorKeys.add("personal:connect");cloudState.problem=true;
+        personalSyncStatus("Не удалось синхронизировать личные данные. "+cloudError(e));
+    }finally{
+        if(!personalCloud.failure){cloudState.errorKeys.delete("personal:connect");cloudState.problem=cloudState.errorKeys.size>0||cloudState.listenerError;}
+        personalCloud.busy=false;cloudState.pending--;
+        personalSyncStatus(personalCloud.failure?"Не все личные данные синхронизированы. Повтори синхронизацию.":"Данные синхронизированы с Firebase.");
+        if(!personalCloud.failure&&!cloudState.pending&&!cloudState.problem)cloudStatus("Синхронизировано с Firebase.");
+    }
+}
+function personalInstallUI() {
+    const identity=$("styleAICloudIdentity");
+    if(!identity||!cloudState.uid)return;
+    const wrap=document.createElement("div");
+    wrap.style.cssText="display:grid;gap:8px";
+    const button=makeButton("Включить полную синхронизацию","secondary-button",async()=>{
+        if(!confirm("Сохранять фотографии вещей, переписку с ИИ, предпочтения и последние образы в закрытой базе Firebase твоего аккаунта? Учебный режим: без лиц, личных документов и конфиденциальных сообщений."))return;
+        personalCloud.full=true;
+        await personalEnable(true);
+    });
+    button.id="styleAIPersonalSyncEnable";
+    const status=document.createElement("p");
+    status.id="styleAIPersonalSyncStatus";status.setAttribute("role","status");status.style.cssText="font-size:.85rem;margin:0;";
+    const transfer=makeButton("Перенести данные старого локального профиля","secondary-button",importGuestWorkspace);
+    wrap.append(button,status,transfer);identity.after(wrap);
+    personalSyncStatus(personalCloud.ready&&personalCloud.full?"Полная синхронизация включена.":personalCloud.failure?"Не все данные синхронизированы. Повтори подключение.":"Включи полную синхронизацию, чтобы сохранить гардероб, образы и переписку.");
+}
+
+// Additional account data: full chat history, AI preferences and latest generated looks.
+const fullSyncFlag="styleAIFullSyncV1";
+const CURRENT_LOOK_KEY="styleAICurrentLookV1";
+const DAILY_LOOK_KEY="styleAIDailyLookV1";
+const fullNames=new Set(["chat","memory","currentLook","dailyLook"]);
+function stableChatID(entry,index) {
+    const str=JSON.stringify([entry.role,entry.text,entry.mode||"",entry.ids||[]]);
+    let hash=2166136261;
+    for(let i=0;i<str.length;i++)hash=Math.imul(hash^str.charCodeAt(i),16777619);
+    return "legacy-"+index+"-"+(hash>>>0).toString(36);
+}
+function chatCloudValue(entry) {
+    if(!entry||!personalId(entry.id)||!["user","bot"].includes(entry.role)||typeof entry.text!=="string"||new TextEncoder().encode(entry.text).length>650000)return null;
+    const result={id:String(entry.id),role:entry.role,text:entry.text,createdAt:Number.isFinite(entry.createdAt)?entry.createdAt:0};
+    if(typeof entry.mode==="string")result.mode=entry.mode.slice(0,150);
+    if(Array.isArray(entry.ids))result.ids=entry.ids.filter(id=>typeof id==="string"||typeof id==="number").slice(0,300);
+    return result;
+}
+function normalizeChatEntries(entries) {
+    return (Array.isArray(entries)?entries:[]).filter(x=>x&&typeof x.text==="string").map((x,i)=>({
+        ...x,id:personalId(x.id)?String(x.id):stableChatID(x,i),createdAt:Number.isFinite(x.createdAt)?x.createdAt:i,role:x.role==="user"?"user":"bot"}));
+}
+function newChatEntry(entry) {
+    const last=chatHistory[chatHistory.length-1];
+    return {...entry,id:typeof crypto!=="undefined"&&crypto.randomUUID?crypto.randomUUID():String(uid()),createdAt:Math.max(Date.now(),(last?.createdAt||0)+1)};
+}
+function memoryCloudValue(item) {
+    if(!item||item.id!=="last"||!Array.isArray(item.values))return null;
+    return {id:"last",values:[...new Set(item.values.filter(v=>typeof v==="string").map(v=>v.slice(0,200)))].slice(-20)};
+}
+function generatedLookValue(item) {
+    if(!item||item.id!=="last"||!Array.isArray(item.items)||item.items.length>40)return null;
+    const productMap=cloudProductMap();
+    const items=item.items.map(id=>productMap.get(String(id))?.id??(typeof id==="string"&&id.startsWith("personal-")&&personalId(id.slice(9))?id:undefined)).filter(x=>x!==undefined);
+    if(!items.length)return null;
+    return {id:"last",items,updatedAt:Number.isFinite(item.updatedAt)?item.updatedAt:0,city:cloudText(item.city,80),advice:cloudText(item.advice,1000)};
+}
+function saveGeneratedLook(key,items,advice=""){
+    if(!items.length)return;
+    const data=generatedLookValue({id:"last",items:items.map(p=>p.id),updatedAt:Date.now(),city:profile?.city||"",advice});
+    if(data)saveData(key,[data]);
+}
+function renderRestoredLooks(){
+    for(const [key,result,total,isDaily] of [[CURRENT_LOOK_KEY,"outfitResult","outfitTotal",false],[DAILY_LOOK_KEY,"dailyOutfitResult","dailyOutfitTotal",true]]){
+        const name=isDaily?"dailyLook":"currentLook";
+        const saved=generatedLookValue(personalCloud.ready&&personalCloud.full ? personalCloud.maps[name]?.get("last")??loadArray(key)[0] : loadArray(key)[0]);
+        if(!saved)continue;
+        const items=saved.items.map(id=>getProductById(id)).filter(Boolean);
+        if(isDaily)dailyOutfit=items;else currentOutfit=items;
+        $(result).innerHTML=items.map(productCard).join("");
+        const date=saved.updatedAt?new Date(saved.updatedAt).toLocaleString("ru-RU"):"";
+        $(total).textContent=(items.length?"Стоимость новых покупок: "+money(items.reduce((a,p)=>a+p.price,0)):"Вещи недоступны")+" · Сохранённый образ "+date+(isDaily&&saved.city?" · "+saved.city:"");
+        if(!isDaily&&$("outfitAdvice"))$("outfitAdvice").textContent=saved.advice+(items.length!==saved.items.length?" Некоторые вещи отсутствуют.":"");
+    }
+}
+function renderRestoredChat(){
+    const box=$("chatMessages");
+    if(!box)return;
+    box.replaceChildren();box.dataset.restored="1";
+    if(chatHistory.length)chatHistory.forEach(e=>appendChatEntry(e,false));
+    else addMessage("Привет! Я твой StyleAI. Чем помочь?","bot");
+}
+function guestRead(key,fallback){
+    try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}
+}
+function mergeRecords(a,b,normalize=x=>x){
+    const map=new Map();
+    for(const item of [...(Array.isArray(b)?b:[]),...(Array.isArray(a)?a:[])]){
+        const v=normalize(item);if(v&&v.id!=null)map.set(String(v.id),v);
+    }
+    return [...map.values()];
+}
+function importGuestWorkspace(){
+    if(!personalCloud.ready||!personalCloud.full||!cloudState.ready){showToast("Сначала включи полную синхронизацию.");return;}
+    if(!confirm("Перенести данные старого локального профиля в текущий аккаунт Firebase? Продолжай только если эти фотографии и переписка принадлежат тебе. Данные аккаунта при совпадениях сохранятся."))return;
+    let complete=true;
+    function write(key,value,apply){if(saveData(key,value))apply(value);else complete=false;}
+    write("styleAIWardrobe",mergeRecords(wardrobe,guestRead("styleAIWardrobe",[])),v=>wardrobe=v);
+    write("styleAIFavoritesV2",cloudFavoritesValue([...favorites,...guestRead("styleAIFavoritesV2",[])]),v=>favorites=v);
+    write("styleAIOutfitsV2",mergeRecords(savedOutfits,guestRead("styleAIOutfitsV2",[])),v=>savedOutfits=v);
+    write("styleAICalendarV2",mergeRecords(calendar,guestRead("styleAICalendarV2",[])),v=>calendar=v);
+    write(CHAT_KEY,mergeRecords(normalizeChatEntries(chatHistory),normalizeChatEntries(guestRead(CHAT_KEY,[]))).sort((a,b)=>a.createdAt-b.createdAt||String(a.id).localeCompare(String(b.id))),v=>chatHistory=v);
+    write(MEMORY_KEY,[...new Set([...guestRead(MEMORY_KEY,[]),...aiMemory])].slice(-20),v=>aiMemory=v);
+    for(const key of [CURRENT_LOOK_KEY,DAILY_LOOK_KEY])if(!loadArray(key).length)write(key,guestRead(key,[]),()=>{});
+    if(!validProfile(profile)){const old=cloudProfileValue(guestRead("styleAIProfile",null));if(old)write("styleAIProfile",old,v=>profile=v);}
+    renderCatalog();renderFavorites();renderWardrobe();renderSavedOutfits();renderCalendar();renderRestoredLooks();renderRestoredChat();if(validProfile(profile))updateProfile();
+    showToast(complete?"Перенос начат: дождись статуса синхронизации.":"Не все данные поместились в браузер.");
+}
+
 cloudStart();
