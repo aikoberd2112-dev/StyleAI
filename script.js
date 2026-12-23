@@ -1525,7 +1525,8 @@ function personalProduct(item) {
             colorMap[item.color] || "#FFFFFF",
         styles: [item.style || "Casual"],
         seasons: item.season && item.season !== "all"
-            ? [item.season] : A.split("|"),
+            ? [item.season] : Array.isArray(item.aiSeasons) && item.aiSeasons.length
+                ? item.aiSeasons.filter(season => A.split("|").includes(season)) : A.split("|"),
         brand: item.brand || "Не указан",
         modest: Boolean(item.modest),
         longSleeves: Boolean(item.longSleeves),
@@ -1538,6 +1539,7 @@ function personalProduct(item) {
 
 function updatePersonalItem(item, key, value) {
     item[key] = value;
+    if (key === "season") delete item.aiSeasons;
     saveData("styleAIWardrobe", wardrobe);
 }
 
@@ -1679,13 +1681,15 @@ function renderWardrobe() {
         addField(
             content, "Сезон",
             makeSelect({
+                ...(Array.isArray(item.aiSeasons) && item.aiSeasons.length > 1 && item.aiSeasons.length < 4
+                    ? { ai: "Сезоны по ИИ: " + item.aiSeasons.map(key => ({winter:"зима",spring:"весна",summer:"лето",autumn:"осень"})[key]).join(", ") } : {}),
                 all: "Все сезоны",
                 winter: "Зима",
                 spring: "Весна",
                 summer: "Лето",
                 autumn: "Осень"
-            }, item.season || "all",
-            value => updatePersonalItem(item, "season", value))
+            }, Array.isArray(item.aiSeasons) && item.aiSeasons.length > 1 && item.aiSeasons.length < 4 ? "ai" : item.season || "all",
+            value => { if (value !== "ai") { updatePersonalItem(item, "season", value); renderWardrobe(); } })
         );
 
         const brand = document.createElement("input");
@@ -1735,6 +1739,7 @@ function renderWardrobe() {
             () => removeClothes(item.id)
         ));
 
+        addRecognitionControls(content, item);
         card.append(image, content);
         grid.appendChild(card);
     });
@@ -2920,6 +2925,245 @@ function initialize() {
     console.log("STYLEAI 6.0 успешно запущен!");
     console.log("Количество товаров:", products.length);
 }
+
+// ==========================================
+// STYLEAI — РАСПОЗНАВАНИЕ ОДЕЖДЫ GEMINI
+// ==========================================
+
+const recognitionInProgress = new Set();
+
+function recognitionText(value, limit = 160) {
+    return typeof value === "string" ? value.trim().slice(0, limit) : "";
+}
+
+function recognitionNormalize(value) {
+    return recognitionText(value).toLowerCase().replace(/ё/g, "е");
+}
+
+function recognitionCategory(value, name) {
+    const category = recognitionNormalize(value);
+    if (Object.prototype.hasOwnProperty.call(categories, category)) return category;
+    const label = Object.keys(categories).find(key =>
+        recognitionNormalize(categories[key]) === category
+    );
+    if (label) return label;
+    const classify = text => {
+        if (/хиджаб|hijab/.test(text)) return "hijab";
+        if (/верхняя одежда|пальто|куртк|тренч|пуховик|плащ|шуб|дубленк|outerwear|coat|jacket/.test(text)) return "outerwear";
+        if (/обув|ботин|ботиль|кроссов|кед|лофер|сапог|туфл|балетк|сандал|босонож|обувь|shoes|sneaker|boots|loafers/.test(text)) return "shoes";
+        if (/плать|абая|dress|abaya/.test(text)) return "dress";
+        if (/брюк|джинс|юбк|шорт|легинс|леггинс|trousers|pants|skirt|jeans|shorts|bottom/.test(text)) return "bottom";
+        if (/аксессуар|сумк|ремень|ремеш|шарф|платок|платк|серьг|украшен|браслет|очк|часы|шапк|перчат|рюкзак|галстук|кепк|кольц|accessor|bag|belt|scarf|hat|watch/.test(text)) return "accessory";
+        if (/свитер|джемпер|рубаш|блуз|футбол|топ|худи|толстов|кардиган|водолаз|жилет|пиджак|блейзер|лонгслив|верх|shirt|sweater|top|blouse|hoodie|blazer/.test(text)) return "top";
+        return "";
+    };
+    return classify(category) || classify(recognitionNormalize(name));
+}
+
+function recognitionColor(value) {
+    const text = recognitionNormalize(value);
+    const exact = colors.find(color => recognitionNormalize(color) === text);
+    if (exact) return exact;
+    const aliases = [
+        ["Разноцветный", /разноцвет|многоцвет|multicolor/],
+        ["Молочный", /молоч|кремов|айвори|слоновая кость|ivory|cream/],
+        ["Шоколадный", /шоколад/],
+        ["Оливковый", /олив|хаки|olive|khaki/],
+        ["Бордовый", /бордо|бордов|винн|burgundy/],
+        ["Серебристый", /серебр|silver/],
+        ["Золотистый", /золот|gold/],
+        ["Чёрный", /черн|black/],
+        ["Белый", /бел|white/],
+        ["Бежевый", /беж|песоч|beige/],
+        ["Коричневый", /коричн|каштан|brown/],
+        ["Серый", /серый|серого|сером|темно-сер|светло-сер|графит|gray|grey/],
+        ["Голубой", /голуб|бирюз|light blue|turquoise/],
+        ["Синий", /син|navy|blue/],
+        ["Красный", /красн|red/],
+        ["Розовый", /розов|pink/],
+        ["Зелёный", /зелен|изумруд|green/],
+        ["Жёлтый", /желт|лимон|yellow/],
+        ["Оранжевый", /оранж|рыж|orange/],
+        ["Фиолетовый", /фиолет|сирен|лилов|purple|violet/]
+    ];
+    return aliases.find(([, pattern]) => pattern.test(text))?.[0] || "";
+}
+
+function recognitionStyle(value) {
+    const text = recognitionNormalize(value);
+    return styles.find(style => recognitionNormalize(style) === text) ||
+        ([
+            ["Casual", /повседнев/], ["Classic", /классичес/],
+            ["Minimalism", /минимал/], ["Sport", /спорт/],
+            ["Elegant", /элегант/], ["Business", /делов/],
+            ["Vintage", /винтаж/], ["Streetwear", /уличн/],
+            ["Evening Fashion", /вечерн/], ["Modest Fashion", /закрыт|скромн/]
+        ].find(([, pattern]) => pattern.test(text))?.[0] || "");
+}
+
+function recognitionSeasons(values) {
+    if (!Array.isArray(values)) return [];
+    const result = new Set();
+    for (const value of values) {
+        const text = recognitionNormalize(value);
+        if (/все сезон|круглогод|all/.test(text)) return A.split("|");
+        if (/зим|winter/.test(text)) result.add("winter");
+        if (/весн|spring/.test(text)) result.add("spring");
+        if (/лет|summer/.test(text)) result.add("summer");
+        if (/осен|autumn|fall/.test(text)) result.add("autumn");
+    }
+    return [...result];
+}
+
+function recognitionFields(clothing) {
+    const fields = {};
+    const name = recognitionText(clothing.name);
+    const category = recognitionCategory(clothing.category, name);
+    const color = recognitionColor(clothing.color);
+    const style = Array.isArray(clothing.styles)
+        ? clothing.styles.map(recognitionStyle).find(Boolean) : "";
+    const seasons = recognitionSeasons(clothing.seasons);
+    if (name) fields.title = name;
+    if (category) fields.category = category;
+    if (color) {
+        fields.color = color;
+        fields.hex = colorMap[color];
+    }
+    if (style) fields.style = style;
+    if (seasons.length) {
+        fields.season = seasons.length === 1 ? seasons[0] : "all";
+        fields.aiSeasons = seasons;
+    }
+    fields.aiAnalysis = {
+        name,
+        category: recognitionText(clothing.category),
+        color: recognitionText(clothing.color),
+        material: recognitionText(clothing.material),
+        recommendation: recognitionText(clothing.recommendation, 450),
+        seasons
+    };
+    return fields;
+}
+
+async function recognizeWardrobeItem(id, statusNode, button) {
+    const item = wardrobe.find(entry => entry.id === id);
+    if (!item || recognitionInProgress.has(id)) return;
+
+    if (!confirm(
+        "Отправить фотографию этой вещи через Cloudflare в Google Gemini для анализа? " +
+        "Имя, профиль и история чата не передаются. Не отправляй фото с личными данными. " +
+        "Результат можно будет исправить вручную."
+    )) return;
+
+    const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/i.exec(item.image || "");
+    if (!match || match[2].length > 4000000) {
+        statusNode.textContent = "Не удалось подготовить фото. Загрузи его заново.";
+        return;
+    }
+
+    const snapshot = JSON.stringify(item);
+    recognitionInProgress.add(id);
+    button.disabled = true;
+    statusNode.textContent = "Gemini анализирует фотографию…";
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45000);
+
+    try {
+        const response = await fetch(GEMINI_ENDPOINT, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                action: "recognize_clothing",
+                mimeType: match[1].toLowerCase(),
+                imageBase64: match[2]
+            }),
+            signal: controller.signal
+        });
+        const data = await response.json();
+        if (!response.ok || data.success !== true) {
+            throw new Error(response.status === 429
+                ? "Лимит запросов Gemini. Попробуй позже."
+                : "Ошибка API (HTTP " + response.status + "). Попробуй ещё раз.");
+        }
+        if (data.clothing?.recognized !== true) {
+            throw new Error("ИИ не распознал одежду. Попробуй другое фото.");
+        }
+        const current = wardrobe.find(entry => entry.id === id);
+        if (!current) return;
+        if (JSON.stringify(current) !== snapshot) {
+            throw new Error("Вещь была изменена во время анализа. Повтори запрос.");
+        }
+        const next = wardrobe.map(entry => entry.id === id
+            ? { ...entry, ...recognitionFields(data.clothing) } : entry);
+        if (!saveData("styleAIWardrobe", next)) {
+            throw new Error("Не удалось сохранить результат. Освободи место в браузере.");
+        }
+        wardrobe = next;
+        showToast("Gemini распознал одежду! Проверь характеристики.");
+        recognitionInProgress.delete(id);
+        renderWardrobe();
+        renderSavedOutfits();
+        renderCalendar();
+    } catch (error) {
+        const message = error.name === "AbortError"
+            ? "Gemini не ответил вовремя. Попробуй ещё раз."
+            : (error instanceof TypeError
+                ? "Нет связи с Gemini. Проверь интернет и Cloudflare."
+                : recognitionText(error.message, 180));
+        statusNode.textContent = message || "Не удалось распознать фото.";
+        showToast(statusNode.textContent);
+    } finally {
+        clearTimeout(timer);
+        recognitionInProgress.delete(id);
+        button.disabled = false;
+        const active = document.querySelectorAll("[data-recognition-id]");
+        for (const control of active) {
+            if (control.dataset.recognitionId === String(id)) {
+                control.disabled = false;
+                if (control !== button && statusNode.textContent) {
+                    const status = control.nextElementSibling;
+                    if (status && !status.textContent) status.textContent = statusNode.textContent;
+                }
+            }
+        }
+    }
+}
+
+function addRecognitionControls(content, item) {
+    const button = makeButton(
+        "✦ Распознать одежду с ИИ",
+        "personal-create-button",
+        () => recognizeWardrobeItem(item.id, status, button)
+    );
+    button.dataset.recognitionId = String(item.id);
+    button.disabled = recognitionInProgress.has(item.id);
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    status.style.fontSize = "0.82rem";
+    status.style.lineHeight = "1.5";
+    status.style.overflowWrap = "anywhere";
+    if (button.disabled) {
+        status.textContent = "Gemini анализирует фотографию…";
+    } else if (item.aiAnalysis) {
+        const info = item.aiAnalysis;
+        const seasonNames = { winter: "зима", spring: "весна", summer: "лето", autumn: "осень" };
+        const seasonText = Array.isArray(info.seasons)
+            ? info.seasons.map(key => seasonNames[key]).filter(Boolean).join(", ") : "";
+        status.textContent = [
+            "Gemini AI · результат анализа. Проверь и при необходимости исправь поля.",
+            info.name ? "Вещь: " + info.name + "." : "",
+            info.color ? "Цвет: " + info.color + "." : "",
+            seasonText ? "Сезоны: " + seasonText + "." : "",
+            info.material ? "Предполагаемый материал: " + info.material + "." : "",
+            info.recommendation || ""
+        ].filter(Boolean).join(" ");
+    } else {
+        status.textContent = "ИИ предложит название, категорию, цвет, стиль и сезон. Фото передаётся в Gemini только после подтверждения.";
+    }
+    content.append(button, status);
+}
+
 
 initialize();
 initializeAI();
